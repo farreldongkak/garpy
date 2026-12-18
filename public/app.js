@@ -341,9 +341,50 @@
     renderMapRoutes();
   }
 
+  function hasWebGL() {
+    try {
+      const probe = document.createElement('canvas');
+      return !!(
+        window.WebGLRenderingContext &&
+        (probe.getContext('webgl') || probe.getContext('experimental-webgl'))
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  // Shows a readable message inside the map stage instead of silent white screen.
+  function showMapFallback(message) {
+    const stage = $('.map-stage');
+    if (!stage) return;
+    let box = $('#map-fallback');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'map-fallback';
+      box.className = 'map-fallback';
+      box.innerHTML =
+        '<div class="map-fallback-card">' +
+        '<strong>Peta tidak tersedia</strong>' +
+        '<p id="map-fallback-msg"></p>' +
+        '<button class="btn-secondary sm" id="map-fallback-retry" type="button">Muat ulang</button>' +
+        '</div>';
+      stage.appendChild(box);
+      box.querySelector('#map-fallback-retry').addEventListener('click', () => location.reload());
+    }
+    box.querySelector('#map-fallback-msg').textContent = message;
+    box.classList.remove('hidden');
+  }
+
   function initMap() {
     if (map) return;
-    if (typeof maplibregl === 'undefined') return;
+    if (typeof maplibregl === 'undefined') {
+      showMapFallback('Pustaka peta gagal dimuat. Pastikan file /vendor/maplibre-gl.js ada di server GARP.');
+      return;
+    }
+    if (!hasWebGL()) {
+      showMapFallback('WebGL tidak tersedia di perangkat ini, jadi peta tidak bisa digambar. Daftar Pesanan tetap berfungsi.');
+      return;
+    }
 
     mapLoadedTheme = state.theme;
     map = new maplibregl.Map({
@@ -352,6 +393,14 @@
       center: [106.8166, -6.2245],
       zoom: 13.2,
       attributionControl: { compact: true },
+    });
+
+    // A failed style/tile fetch used to leave the canvas blank white with no explanation.
+    map.on('error', (ev) => {
+      const msg = String((ev && ev.error && ev.error.message) || '');
+      if (/webgl|style|Failed to fetch|NetworkError|404/i.test(msg)) {
+        showMapFallback('Peta tidak bisa dimuat. Cek koneksi internet perangkat lalu cuba lagi.');
+      }
     });
 
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
