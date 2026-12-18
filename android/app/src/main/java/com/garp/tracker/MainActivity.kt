@@ -6,7 +6,9 @@ import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -34,7 +36,19 @@ class MainActivity : ComponentActivity() {
     private var showSettings by mutableStateOf(false)
     private var loadError by mutableStateOf<String?>(null)
     private var pageLoaded by mutableStateOf(false)
+    private var canGoBack by mutableStateOf(false)
+
+    // Bumped whenever the WebView instance must be thrown away and rebuilt
+    // (renderer crash or settings change). AndroidView is keyed on it.
+    private var webViewGeneration by mutableIntStateOf(0)
+
     private var webViewRef: WebView? = null
+
+    // Host currently displayed in the WebView. The bridge methods refuse to act when
+    // the loaded page is not the configured GARP origin (removeJavascriptInterface is a
+    // no-op on modern WebView, so the check has to happen inside the bridge too).
+    @Volatile
+    private var currentPageHost: String? = null
 
     @Volatile
     private var pendingSharedLink: String? = null
@@ -49,7 +63,11 @@ class MainActivity : ComponentActivity() {
             showSettings = true
         }
 
-        handleShareIntent(intent)
+        // A recreated process is handed the original ACTION_SEND intent again;
+        // only a genuinely new share (before rotation/process death) may be consumed.
+        if (savedInstanceState == null) {
+            handleShareIntent(intent)
+        }
 
         setContent {
             val dark = isSystemInDarkTheme()
@@ -68,12 +86,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleShareIntent(intent)
     }
 
     private fun handleShareIntent(intent: Intent?) {
         if (intent?.action != Intent.ACTION_SEND) return
         val extracted = extractGrabUrl(intent.getStringExtra(Intent.EXTRA_TEXT)) ?: return
+
+        // Guard against the same share being replayed on process death / activity recreate.
+        val consumed = getPreferences(Context.MODE_PRIVATE).getString(PREF_LAST_SHARED_LINK, null)
+        if (consumed == extracted) return
+        getPreferences(Context.MODE_PRIVATE).edit()
+            .putString(PREF_LAST_SHARED_LINK, extracted)
+            .apply()
+
         pendingSharedLink = extracted
         dispatchSharedLinkToWeb()
     }
@@ -98,9 +125,29 @@ class MainActivity : ComponentActivity() {
         serverUrl = cleaned
         loadError = null
         pageLoaded = false
+        canGoBack = false
         if (cleaned.isNotEmpty()) {
             webViewRef?.loadUrl(cleaned)
         }
+    }
+
+    private fun serverHost(): String? =
+        runCatching { Uri.parse(serverUrl).host }.getOrNull()
+
+    /** Destroys the current WebView safely so a new one can be created. */
+    private fun destroyWebView(wv: WebView?) {
+        val web = wv ?: return
+        runCatching {
+            (web.parent as? ViewGroup)?.removeView(web)
+            web.stopLoading()
+            web.loadUrl("about:blank")
+            web.clearHistory()
+            web.removeAllViews()
+            web.destroy()
+        }
+        if (webViewRef === web) webViewRef = null
+        pageLoaded = false
+        canGoBack = false
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -108,8 +155,16 @@ class MainActivity : ComponentActivity() {
     private fun GarpWebViewScreen() {
         val activeUrl = serverUrl
 
-        BackHandler(enabled = webViewRef?.canGoBack() == true) {
-            webViewRef?.goBack()
+        // canGoBack is real Compose state now: the old expression read a plain field
+        // that never triggered recomposition, so BackHandler stayed disabled/enabled
+        // with a stale value and the back gesture could drop the user out of the app.
+        BackHandler(enabled = canGoBack) {
+            webViewRef?.takeIf { it.canGoBack() }?.goBack() ?: Unit
+        }
+
+        // Always tear the WebView down when the composable leaves composition.
+        DisposableEffect(Unit) {
+            onDispose { destroyWebView(webViewRef) }
         }
 
         Box(
@@ -118,69 +173,104 @@ class MainActivity : ComponentActivity() {
                 .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
             if (activeUrl.isNotBlank()) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        WebView(ctx).apply {
-                            setBackgroundColor(AndroidColor.TRANSPARENT)
-                            settings.apply {
-                                javaScriptEnabled = true
-                                domStorageEnabled = true
-                                databaseEnabled = true
-                                cacheMode = WebSettings.LOAD_DEFAULT
-                                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                                loadWithOverviewMode = true
-                                useWideViewPort = true
-                                setSupportZoom(false)
-                                builtInZoomControls = false
-                                displayZoomControls = false
-                                mediaPlaybackRequiresUserGesture = false
-                            }
-                            addJavascriptInterface(AndroidBridge(), "AndroidBridge")
-                            webChromeClient = WebChromeClient()
-                            webViewClient = object : WebViewClient() {
-                                override fun shouldOverrideUrlLoading(
-                                    view: WebView,
-                                    request: WebResourceRequest
-                                ): Boolean {
-                                    val target = request.url
-                                    val serverHost = runCatching { Uri.parse(serverUrl).host }.getOrNull()
-                                    // Keep same-origin GARP navigation inside WebView; open Grab/external links natively
-                                    if (serverHost != null && target.host.equals(serverHost, ignoreCase = true)) {
-                                        return false
-                                    }
-                                    runCatching {
-                                        startActivity(Intent(Intent.ACTION_VIEW, target))
-                                    }
-                                    return true
+                key(webViewGeneration) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx ->
+                            WebView(ctx).apply {
+                                setBackgroundColor(AndroidColor.TRANSPARENT)
+                                settings.apply {
+                                    javaScriptEnabled = true
+                                    domStorageEnabled = true
+                                    databaseEnabled = true
+                                    cacheMode = WebSettings.LOAD_DEFAULT
+                                    mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                    loadWithOverviewMode = true
+                                    useWideViewPort = true
+                                    setSupportZoom(false)
+                                    builtInZoomControls = false
+                                    displayZoomControls = false
+                                    mediaPlaybackRequiresUserGesture = false
+                                    allowFileAccess = false
+                                    allowContentAccess = false
+                                    setSupportMultipleWindows(false)
                                 }
+                                addJavascriptInterface(AndroidBridge(), BRIDGE_NAME)
+                                webChromeClient = WebChromeClient()
+                                webViewClient = object : WebViewClient() {
+                                    override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                                        super.onPageStarted(view, url, favicon)
+                                        pageLoaded = false
+                                        loadError = null
+                                        // Track the real page origin. Bridge calls are rejected unless
+                                        // this matches the configured GARP server host.
+                                        currentPageHost = url?.let { runCatching { Uri.parse(it).host }.getOrNull() }
+                                    }
 
-                                override fun onPageFinished(view: WebView, url: String?) {
-                                    super.onPageFinished(view, url)
-                                    pageLoaded = true
-                                    if (pendingSharedLink != null) {
-                                        dispatchSharedLinkToWeb()
+                                    override fun shouldOverrideUrlLoading(
+                                        view: WebView,
+                                        request: WebResourceRequest
+                                    ): Boolean {
+                                        val target = request.url
+                                        val host = serverHost()
+                                        // Keep same-origin GARP navigation inside WebView; open Grab/external links natively
+                                        if (host != null && target.host.equals(host, ignoreCase = true)) {
+                                            return false
+                                        }
+                                        runCatching {
+                                            startActivity(Intent(Intent.ACTION_VIEW, target))
+                                        }
+                                        return true
                                     }
-                                }
 
-                                override fun onReceivedError(
-                                    view: WebView,
-                                    request: WebResourceRequest,
-                                    error: WebResourceError
-                                ) {
-                                    if (request.isForMainFrame) {
-                                        loadError = error.description?.toString() ?: "Tidak dapat terhubung ke server GARP"
+                                    override fun onPageFinished(view: WebView, url: String?) {
+                                        super.onPageFinished(view, url)
+                                        pageLoaded = true
+                                        canGoBack = view.canGoBack()
+                                        if (pendingSharedLink != null) {
+                                            dispatchSharedLinkToWeb()
+                                        }
+                                    }
+
+                                    override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                                        super.doUpdateVisitedHistory(view, url, isReload)
+                                        canGoBack = view.canGoBack()
+                                    }
+
+                                    override fun onReceivedError(
+                                        view: WebView,
+                                        request: WebResourceRequest,
+                                        error: WebResourceError
+                                    ) {
+                                        if (request.isForMainFrame) {
+                                            loadError = error.description?.toString()
+                                                ?: "Tidak dapat terhubung ke server GARP"
+                                        }
+                                    }
+
+                                    // The multi-process WebView renderer can die (low memory, GPU reset).
+                                    // Unhandled, this leaves a permanently blank white surface.
+                                    override fun onRenderProcessGone(
+                                        view: WebView,
+                                        detail: RenderProcessGoneDetail
+                                    ): Boolean {
+                                        destroyWebView(view)
+                                        runOnUiThread {
+                                            loadError = "Tampilan web berhenti (proses renderer dimuat ulang)."
+                                            webViewGeneration += 1
+                                        }
+                                        return true
                                     }
                                 }
+                                webViewRef = this
+                                loadUrl(activeUrl)
                             }
-                            webViewRef = this
-                            loadUrl(activeUrl)
-                        }
-                    },
-                    update = { wv ->
-                        webViewRef = wv
-                    }
-                )
+                        },
+                        update = { wv ->
+                            webViewRef = wv
+                        },
+                    )
+                }
             }
 
             // Friendly native fallback when URL is unset or server is unreachable
@@ -217,7 +307,9 @@ class MainActivity : ComponentActivity() {
                             if (activeUrl.isNotBlank()) {
                                 OutlinedButton(onClick = {
                                     loadError = null
-                                    webViewRef?.loadUrl(activeUrl)
+                                    pageLoaded = false
+                                    val wv = webViewRef
+                                    if (wv != null) wv.reload() else webViewGeneration += 1
                                 }) {
                                     Text("Coba Lagi")
                                 }
@@ -273,8 +365,15 @@ class MainActivity : ComponentActivity() {
     }
 
     inner class AndroidBridge {
+        private fun isTrustedPage(): Boolean {
+            val host = serverHost() ?: return false
+            val page = currentPageHost ?: return false
+            return page.equals(host, ignoreCase = true)
+        }
+
         @JavascriptInterface
         fun consumeSharedLink(): String? {
+            if (!isTrustedPage()) return null
             val link = pendingSharedLink
             pendingSharedLink = null
             return link
@@ -282,18 +381,26 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun openSettings() {
+            if (!isTrustedPage()) return
             runOnUiThread { showSettings = true }
         }
     }
 
     companion object {
         const val PREF_SERVER_URL = "garp_server_url"
+        const val PREF_LAST_SHARED_LINK = "garp_last_shared_link"
         const val DEFAULT_SERVER_URL = "http://10.0.2.2:3000"
-        private val URL_REGEX = Regex("https?://\\S+")
+        const val BRIDGE_NAME = "AndroidBridge"
+
+        // Grab share text often has trailing prose. Capture only the URL itself:
+        // no whitespace/newline, and stop before closing punctuation.
+        private val URL_REGEX = Regex("""https?://[^\s<>"']+""")
+        private const val TRAILING_JUNK = ").,!'\"”’]"
 
         fun extractGrabUrl(text: String?): String? =
-            text?.let { URL_REGEX.find(it)?.value?.trimEnd(')', '.', ',', '!', '\'', '"') }?.takeIf {
-                it.contains("app.grab.com") || it.contains("sharelocation.grab.com")
-            }
+            text?.let { URL_REGEX.find(it)?.value?.trimEnd(*TRAILING_JUNK.toCharArray()) }
+                ?.takeIf {
+                    it.contains("app.grab.com") || it.contains("sharelocation.grab.com")
+                }
     }
 }
