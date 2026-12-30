@@ -1,6 +1,6 @@
 # GARP v2 — GrabFood Live Order Tracker (`garpy`)
 
-Self-hosted GrabFood Live Order Tracker dengan backend **Node.js ≥ 22.5 zero-dependency** (`node:http` + `node:sqlite`), **Unified SSE** anti-bocor untuk multi-order aktif bersamaan, UI/UX **Light & Dark Theme** (Map-First Edge-to-Edge di mobile/WebView), serta app **Android WebView Wrapper** ringan.
+Self-hosted GrabFood Live Order Tracker dengan backend **Node.js ≥ 22.5 zero-dependency** (`node:http` + `node:sqlite`), **Unified SSE** anti-bocor untuk multi-order aktif bersamaan, UI/UX **Light & Dark Theme** (Map-First Edge-to-Edge di mobile), serta app **Android native Kotlin + Jetpack Compose** dengan tampilan Papan Dispatch yang sama.
 
 ## Fitur Utama
 
@@ -13,13 +13,18 @@ Self-hosted GrabFood Live Order Tracker dengan backend **Node.js ≥ 22.5 zero-d
   - **1 Unified SSE Stream (`GET /api/stream`)** untuk semua order aktif + statistik sekaligus.
   - **Concurrent Isolated Poller (`Promise.allSettled`)** per order dengan lock `inFlight` dan backoff `429` terpisah.
   - Deduplikasi berdasarkan `link`, `share_id`, dan `orderId`.
-- **UI/UX Clean + Light & Dark Theme**
-  - **Map-First Edge-to-Edge** di mobile/WebView: tanpa topbar di halaman Peta, switcher multi-order & tombol tema mengambang tipis di atas, kartu detail default 1 baris ringkas (tap untuk expand).
-  - **Tab Pesanan Compact**: daftar 2 baris tanpa scroll kanan-kiri di mobile.
-  - **Tema Light / Dark** tersimpan di `localStorage` dan sinkron penuh ke MapLibre (`diff: false` + auto-restore layer rute) serta Chart.js.
+- **UI/UX "Papan Dispatch" + Light & Dark Theme**
+  - **Karakter kertas-tinta**: tipografi **Bricolage Grotesque + DM Mono** (self-hosted di `public/fonts/`, aman offline), header masthead bersih dengan jam WIB live + LED koneksi, kartu tiket dengan hard shadow, peta warm palette custom di light/dark.
+  - **Map-First Edge-to-Edge** di mobile: tanpa topbar di halaman Peta, tab order mengambang, bottom sheet tiket yang bisa di-**drag** (tap atau geser untuk expand/collapse), marker driver beranimasi halus antar poll, rute terpilih dengan dash flow.
+  - **Buku Pesanan**: ledger dengan filter berhitung, pencarian (`/` shortcut), konfirmasi hapus via dialog, dan **Ekspor CSV**.
+  - **Rapor**: hero angka hari ini + ringkasan ala struk, grafik Chart.js bertema, rentang **7H / 30H / 90H**, dan distribusi status.
+  - **Navigasi hash** (`#/peta`, `#/pesanan`, `#/analitik`, `#/tempel`) — tombol Back browser & deep link berfungsi; transisi halaman pakai View Transitions API.
+  - **ETA countdown lokal** per detik, tema Light / Dark tersimpan di `localStorage` dan sinkron ke MapLibre + Chart.js, serta dukungan `prefers-reduced-motion` dan `focus-visible`.
   - Zona waktu **WIB (`Asia/Jakarta`)** akurat untuk semua jam dan statistik.
-- **Android WebView Wrapper (`android/`)**
-  - Membungkus tampilan web GARP dengan hardware-accelerated MapLibre GL, dukungan **Share via GARP** langsung dari GrabFood (`AndroidBridge`), pengaturan URL server native, dan build APK otomatis via GitHub Actions (`.github/workflows/android-build.yml`).
+- **Android Native App (`android/`) — Kotlin + Jetpack Compose**
+  - Ditulis ulang native dengan **Jetpack Compose** dan **MapLibre Android SDK** (bukan WebView): peta live dengan palette kertas-tinta custom di light/dark, rute GeoJSON + dash flow, marker driver beranimasi, chip order aktif, dan bottom sheet inspector yang bisa di-drag.
+  - Layar native untuk **Peta, Pesanan (ledger + cari/filter/hapus), Rapor (hero + struk + grafik bar + top merchant + distribusi status), Tempel link, dan Detail tiket** — semua bicara ke REST + SSE `/api/stream` yang sama dengan web.
+  - Fitur utama **Share via GARP** tetap jalan lewat `ACTION_SEND` (`text/plain`): share link GrabFood → langsung ditambahkan & dipantau; plus pengaturan URL server, tema Light/Dark tersimpan, dan build APK otomatis via GitHub Actions (`.github/workflows/android-build.yml`, artifact `garp-debug-apk` & `garp-release-apk-unsigned`).
 
 ## Jalankan Lokal
 
