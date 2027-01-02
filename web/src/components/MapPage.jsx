@@ -6,7 +6,7 @@ import {
 import { Button } from './ui/button';
 import { StatusPill } from './ui/badge';
 import {
-  MAP_PALETTES, MAP_STYLES, DASH_SEQUENCE, SELECTED_COLOR,
+  MAP_PALETTES, MAP_STYLES, MAP_FALLBACK_STYLES, DASH_SEQUENCE, SELECTED_COLOR,
   activeOrders, colorForOrder, driverKey, etaRemaining, fmtEtaFor, fmtEtaShortFor, arrivalClock,
   headlineFor, shortDriverName, stageFor, isActiveOrder, prefersReducedMotion,
 } from '../lib/format';
@@ -58,7 +58,11 @@ function buildRouteFeatures(order, baseColor) {
 function hasWebGL() {
   try {
     const probe = document.createElement('canvas');
-    return !!(window.WebGLRenderingContext && (probe.getContext('webgl') || probe.getContext('experimental-webgl')));
+    const gl = probe.getContext('webgl2') || probe.getContext('webgl') || probe.getContext('experimental-webgl');
+    if (!gl) return false;
+    const lose = gl.getExtension('WEBGL_lose_context');
+    if (lose) lose.loseContext();
+    return true;
   } catch {
     return false;
   }
@@ -163,6 +167,9 @@ export function MapPage({ store, tick }) {
   const containerRef = useRef(null);
   const cardRef = useRef(null);
   const mapRef = useRef(null);
+  const styleStateRef = useRef({ attempt: 0, loaded: false, healthy: false, errorCount: 0, timer: null, switching: false });
+  const retryMapRef = useRef(null);
+  const reloadStyleRef = useRef(null);
   const styleReadyRef = useRef(false);
   const loadedThemeRef = useRef(theme);
   const initialFitDoneRef = useRef(false);
@@ -397,31 +404,111 @@ export function MapPage({ store, tick }) {
       setMapFallback('WebGL tidak tersedia di perangkat ini, jadi peta tidak bisa digambar. Daftar Pesanan tetap berfungsi.');
       return;
     }
+
+    const stylesFor = (t) => [MAP_STYLES[t] || MAP_STYLES.light, ...(MAP_FALLBACK_STYLES[t] || MAP_FALLBACK_STYLES.light)];
+    const state = styleStateRef.current;
+    state.attempt = 0;
+    state.loaded = false;
+    state.healthy = false;
+    state.errorCount = 0;
+    state.switching = false;
+    state.timer = null;
+
     loadedThemeRef.current = theme;
-    const map = new maplibregl.Map({
-      container: containerRef.current,
-      style: MAP_STYLES[theme],
-      center: [106.8166, -6.2245],
-      zoom: 13.2,
-      attributionControl: { compact: true },
-    });
+    let map;
+    try {
+      map = new maplibregl.Map({
+        container: containerRef.current,
+        style: stylesFor(theme)[0],
+        center: [106.8166, -6.2245],
+        zoom: 13.2,
+        attributionControl: { compact: true },
+      });
+    } catch (err) {
+      console.error('[map init]', err);
+      setMapFallback('Peta gagal dimulai di perangkat ini. Coba muat ulang halaman atau pakai browser lain.');
+      return;
+    }
     mapRef.current = map;
     map.dragRotate.disable();
     map.touchZoomRotate.disableRotation();
 
+    const clearStyleTimer = () => {
+      if (state.timer) {
+        clearTimeout(state.timer);
+        state.timer = null;
+      }
+    };
+
+    function advanceStyle() {
+      if (mapRef.current !== map || state.switching) return;
+      const list = stylesFor(loadedThemeRef.current);
+      const next = state.attempt + 1;
+      clearStyleTimer();
+      if (next >= list.length) {
+        styleReadyRef.current = false;
+        setMapFallback('Peta tidak bisa dimuat. Coba lagi.');
+        return;
+      }
+      state.switching = true;
+      setTimeout(() => {
+        state.switching = false;
+        startStyle(next);
+      }, 0);
+    }
+
+    function startStyle(attempt) {
+      if (mapRef.current !== map) return;
+      const list = stylesFor(loadedThemeRef.current);
+      if (attempt >= list.length) {
+        setMapFallback('Peta tidak bisa dimuat. Coba lagi.');
+        return;
+      }
+      clearStyleTimer();
+      state.attempt = attempt;
+      state.loaded = false;
+      state.healthy = false;
+      state.errorCount = 0;
+      state.switching = false;
+      styleReadyRef.current = false;
+      try {
+        map.setStyle(list[attempt], { diff: false });
+      } catch {
+        advanceStyle();
+        return;
+      }
+      state.timer = setTimeout(() => { if (!state.healthy) advanceStyle(); }, attempt === 0 ? 10000 : 8000);
+    }
+
+    retryMapRef.current = () => {
+      if (mapRef.current !== map) return;
+      setMapFallback(null);
+      startStyle(0);
+    };
+    reloadStyleRef.current = () => startStyle(0);
+    state.timer = setTimeout(() => { if (!state.healthy) advanceStyle(); }, 10000);
+
     map.on('error', (ev) => {
       const msg = String((ev && ev.error && ev.error.message) || '');
-      if (/webgl|style|Failed to fetch|NetworkError|404/i.test(msg)) {
-        setMapFallback('Peta tidak bisa dimuat. Cek koneksi internet perangkat lalu coba lagi.');
-      }
+      if (/could not be loaded|missing image|sprite/i.test(msg)) return;
+      const fatal = Boolean(ev && ev.sourceId) || /webgl|failed to fetch|networkerror|network request|load failed|bad gateway|404|502|503|ajax|style/i.test(msg);
+      if (!fatal || mapRef.current !== map) return;
+      state.errorCount += 1;
+      if (!state.loaded || state.errorCount >= 2) advanceStyle();
     });
     map.on('style.load', () => {
+      state.loaded = true;
+      clearStyleTimer();
+      if (!state.healthy) {
+        state.timer = setTimeout(() => { if (!state.healthy) advanceStyle(); }, state.attempt === 0 ? 10000 : 8000);
+      }
       styleReadyRef.current = true;
       applyMapPalette(map, loadedThemeRef.current);
       setupRouteLayers(map, loadedThemeRef.current);
       renderRoutes();
       syncMarkers();
       setStyleTick((t) => t + 1);
+      requestAnimationFrame(() => { try { map.triggerRepaint(); } catch {} });
     });
     map.on('styledata', () => {
       if (map.isStyleLoaded() && (!map.getSource('routes-bg') || !map.getSource('routes-selected'))) {
@@ -431,6 +518,8 @@ export function MapPage({ store, tick }) {
       }
     });
     map.on('idle', () => {
+      state.healthy = true;
+      clearStyleTimer();
       if ((!map.getSource('routes-bg') || !map.getSource('routes-selected')) && activeOrders(ordersRef.current).length > 0) {
         styleReadyRef.current = true;
         setupRouteLayers(map, loadedThemeRef.current);
@@ -438,6 +527,9 @@ export function MapPage({ store, tick }) {
       }
     });
     map.on('load', () => {
+      state.loaded = true;
+      state.healthy = true;
+      clearStyleTimer();
       styleReadyRef.current = true;
       applyMapPalette(map, loadedThemeRef.current);
       setupRouteLayers(map, loadedThemeRef.current);
@@ -448,6 +540,7 @@ export function MapPage({ store, tick }) {
         fitAllActive({ duration: 600 });
         initialFitDoneRef.current = true;
       }
+      requestAnimationFrame(() => { try { map.triggerRepaint(); } catch {} });
     });
 
     const ro = new ResizeObserver(() => { try { map.resize(); } catch {} });
@@ -462,6 +555,9 @@ export function MapPage({ store, tick }) {
     }, 90);
 
     return () => {
+      clearStyleTimer();
+      retryMapRef.current = null;
+      reloadStyleRef.current = null;
       clearInterval(dashTimer);
       ro.disconnect();
       try { map.remove(); } catch {}
@@ -480,7 +576,8 @@ export function MapPage({ store, tick }) {
     if (!map || loadedThemeRef.current === theme) return;
     loadedThemeRef.current = theme;
     styleReadyRef.current = false;
-    map.setStyle(MAP_STYLES[theme], { diff: false });
+    if (reloadStyleRef.current) reloadStyleRef.current();
+    else map.setStyle(MAP_STYLES[theme], { diff: false });
   }, [theme]);
 
   // Sync routes + markers when data changes
@@ -798,7 +895,16 @@ export function MapPage({ store, tick }) {
           <div className="max-w-[320px] rounded-[20px] border border-border bg-surface p-5 text-center shadow-pop">
             <strong className="text-[15px] font-bold text-ink">Peta tidak tersedia</strong>
             <p className="mb-3.5 mt-2 text-[12.5px] leading-relaxed text-muted">{mapFallback}</p>
-            <Button variant="outline" size="sm" onClick={() => location.reload()}>Muat ulang</Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                if (retryMapRef.current) retryMapRef.current();
+                else location.reload();
+              }}
+            >
+              Coba lagi
+            </Button>
           </div>
         </div>
       )}

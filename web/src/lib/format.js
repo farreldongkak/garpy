@@ -16,8 +16,8 @@ export const SELECTED_COLOR = '#00B14F';
 export const ORDER_COLORS = ['#2F6FED', '#F38522', '#7C3AED', '#EE6352', '#0E9AA7'];
 
 export const MAP_STYLES = {
-  light: 'https://tiles.openfreemap.org/styles/positron',
-  dark: 'https://tiles.openfreemap.org/styles/dark',
+  light: '/api/map/ofm/styles/positron',
+  dark: '/api/map/ofm/styles/dark',
 };
 
 export const DASH_SEQUENCE = [
@@ -41,6 +41,50 @@ export const MAP_PALETTES = {
     motorwayInner: '#4A5565', label: '#D7DEE7', labelHalo: '#14181D', roadLabel: '#8C97A3',
     waterLabel: '#7FA8C9', boundary: '#333C47',
   },
+};
+
+function rasterFallbackStyle(theme, sourceDefs) {
+  const sources = {};
+  const layers = [
+    { id: 'background', type: 'background', paint: { 'background-color': MAP_PALETTES[theme].background } },
+  ];
+  sourceDefs.forEach((def, i) => {
+    const id = `garp-raster-${i}`;
+    sources[id] = {
+      type: 'raster',
+      tiles: def.tiles,
+      tileSize: 256,
+      maxzoom: def.maxzoom || 19,
+      ...(def.attribution ? { attribution: def.attribution } : {}),
+    };
+    layers.push({ id, type: 'raster', source: id, paint: { 'raster-fade-duration': 180 } });
+  });
+  return { version: 8, sources, layers };
+}
+
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
+const ESRI_ATTRIB = '© Esri — World Street Map';
+const ESRI_DARK_ATTRIB = '© Esri — Dark Gray Base';
+
+export const MAP_FALLBACK_STYLES = {
+  light: [
+    rasterFallbackStyle('light', [
+      { tiles: ['/api/map/tile/esri-street/{z}/{x}/{y}'], maxzoom: 19, attribution: ESRI_ATTRIB },
+    ]),
+    rasterFallbackStyle('light', [
+      { tiles: [`${ESRI}/World_Street_Map/MapServer/tile/{z}/{y}/{x}`], maxzoom: 19, attribution: ESRI_ATTRIB },
+    ]),
+  ],
+  dark: [
+    rasterFallbackStyle('dark', [
+      { tiles: ['/api/map/tile/esri-dark-base/{z}/{x}/{y}'], maxzoom: 16, attribution: ESRI_DARK_ATTRIB },
+      { tiles: ['/api/map/tile/esri-dark-ref/{z}/{x}/{y}'], maxzoom: 16 },
+    ]),
+    rasterFallbackStyle('dark', [
+      { tiles: [`${ESRI}/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}`], maxzoom: 16, attribution: ESRI_DARK_ATTRIB },
+      { tiles: [`${ESRI}/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}`], maxzoom: 16 },
+    ]),
+  ],
 };
 
 const wibTimeFmt = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hour12: false });

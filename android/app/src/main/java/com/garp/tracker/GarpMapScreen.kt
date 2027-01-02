@@ -72,6 +72,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
@@ -106,8 +107,10 @@ import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import kotlin.math.roundToInt
 
-private const val STYLE_LIGHT = "https://tiles.openfreemap.org/styles/positron"
-private const val STYLE_DARK = "https://tiles.openfreemap.org/styles/dark"
+private const val STYLE_PATH_LIGHT = "/api/map/ofm/styles/positron"
+private const val STYLE_PATH_DARK = "/api/map/ofm/styles/dark"
+private const val STYLE_DIRECT_LIGHT = "https://tiles.openfreemap.org/styles/positron"
+private const val STYLE_DIRECT_DARK = "https://tiles.openfreemap.org/styles/dark"
 
 private val DASH_SEQUENCE: List<Array<Float>> = listOf(
     arrayOf(0f, 4f, 3f), arrayOf(0.5f, 4f, 2.5f), arrayOf(1f, 4f, 2f), arrayOf(1.5f, 4f, 1.5f),
@@ -207,21 +210,43 @@ fun MapScreen(store: GarpStore) {
         }
     }
 
-    LaunchedEffect(map, store.darkTheme) {
+    LaunchedEffect(map, store.darkTheme, store.serverUrl) {
         val m = map ?: return@LaunchedEffect
         val dark = store.darkTheme
+        val base = store.serverUrl.trimEnd('/')
+        val proxyUrl = if (base.isNotBlank()) "$base${if (dark) STYLE_PATH_DARK else STYLE_PATH_LIGHT}" else null
+        val directUrl = if (dark) STYLE_DIRECT_DARK else STYLE_DIRECT_LIGHT
+        var usingProxy = proxyUrl != null
         styleReady = false
-        val url = if (dark) STYLE_DARK else STYLE_LIGHT
-        m.setStyle(Style.Builder().fromUri(url)) { loaded ->
-            applyMapPalette(loaded, dark)
-            setupRouteLayers(loaded, dark)
-            updateRoutes(loaded, store)
-            style = loaded
-            styleReady = true
-            if (!initialFitDone && store.activeOrders.isNotEmpty()) {
-                fitAllActive(m, context, store.activeOrders, fitBottomDp(context, cardHeightPx, sheetCollapsed))
-                initialFitDone = true
+
+        fun loadStyle(url: String) {
+            m.setStyle(Style.Builder().fromUri(url)) { loaded ->
+                applyMapPalette(loaded, dark)
+                setupRouteLayers(loaded, dark)
+                updateRoutes(loaded, store)
+                style = loaded
+                styleReady = true
+                if (!initialFitDone && store.activeOrders.isNotEmpty()) {
+                    fitAllActive(m, context, store.activeOrders, fitBottomDp(context, cardHeightPx, sheetCollapsed))
+                    initialFitDone = true
+                }
             }
+        }
+
+        val failListener = MapView.OnDidFailLoadingMapListener {
+            if (usingProxy) {
+                usingProxy = false
+                loadStyle(directUrl)
+            } else {
+                store.showToast("Peta gagal dimuat. Cek koneksi lalu coba lagi.", error = true)
+            }
+        }
+        mapView.addOnDidFailLoadingMapListener(failListener)
+        loadStyle(proxyUrl ?: directUrl)
+        try {
+            awaitCancellation()
+        } finally {
+            mapView.removeOnDidFailLoadingMapListener(failListener)
         }
     }
 

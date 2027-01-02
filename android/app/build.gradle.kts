@@ -12,15 +12,15 @@ android {
         applicationId = "com.garp.tracker"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "3.1.1"
+        versionCode = 7
+        versionName = "3.1.2"
     }
 
     splits {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a")
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
             isUniversalApk = false
         }
     }

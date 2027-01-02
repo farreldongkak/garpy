@@ -16,6 +16,7 @@ import {
 } from './src/orders.mjs';
 import { getStats } from './src/stats.mjs';
 import { attachGlobalStream, attachOrderStream, closeAllStreams } from './src/sse.mjs';
+import { handleMapProxy } from './src/mapProxy.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -77,6 +78,11 @@ async function handleApi(req, res, url) {
       'access-control-allow-headers': 'Content-Type',
     });
     return res.end();
+  }
+
+  // Map style/tile proxy (phone only needs to reach this server)
+  if (p.startsWith('/api/map/')) {
+    return handleMapProxy(req, res, url, sendJson);
   }
 
   // Unified SSE stream for ALL orders + stats

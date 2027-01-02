@@ -178,16 +178,17 @@ fun OrdersScreen(store: GarpStore) {
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             for ((key, label) in filters) {
                 val active = filter == key
                 Column(
-                    modifier = Modifier.clickable {
-                        filter = key
-                        page = 1
-                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable {
+                            filter = key
+                            page = 1
+                        },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -213,7 +214,7 @@ fun OrdersScreen(store: GarpStore) {
                     Spacer(Modifier.height(8.dp))
                     Box(
                         Modifier
-                            .fillMaxWidth()
+                            .width(28.dp)
                             .height(2.dp)
                             .background(if (active) c.ink else Color.Transparent, RoundedCornerShape(2.dp)),
                     )
