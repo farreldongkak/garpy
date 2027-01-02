@@ -136,14 +136,14 @@ export function OrdersPage({ store }) {
 
       <Card className="mt-1 overflow-hidden rounded-2xl">
         {slice.length === 0 ? (
-          <div className="px-5 py-12 text-center">
+          <div className="animate-slide-up px-5 py-12 text-center">
             <p className="font-mono text-[10px] uppercase tracking-[1px] text-faint">Tidak ketemu</p>
             <p className="mt-1.5 text-[15px] font-bold text-ink">Belum ada tiket yang cocok</p>
             <p className="mt-1 text-[12.5px] text-muted">Ubah filter atau kata kunci, atau tempel share link GrabFood baru.</p>
           </div>
         ) : (
-          <div role="list">
-            {slice.map((o) => {
+          <div role="list" className="orders-stagger">
+            {slice.map((o, i) => {
               const active = isActiveOrder(o);
               const color = active ? colorForOrder(orders, selectedId, o.id) : null;
               const hasEta = active && etaRemaining(o) != null;
@@ -153,6 +153,7 @@ export function OrdersPage({ store }) {
                   key={o.id}
                   role="listitem"
                   onClick={() => setDrawerOrderId(o.id)}
+                  style={{ animationDelay: `${Math.min(i, 10) * 24}ms` }}
                   className="group grid cursor-pointer grid-cols-[8px_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-bordersoft px-4 py-3.5 last:border-b-0 hover:bg-surface2 md:grid-cols-[10px_minmax(0,1fr)_108px_96px_auto] md:gap-3 md:px-[18px]"
                 >
                   <span

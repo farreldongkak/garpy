@@ -19,7 +19,7 @@ Self-hosted GrabFood Live Order Tracker dengan backend **Node.js ≥ 22.5 zero-d
   - **Map-First "Satu Tiket"**: peta full-bleed dengan kontrol mengambang, kartu tiket fokus di bawah (status, headline, ETA + jam sampai, progress 4 segmen, merchant, driver + rating, aksi **Buka di Grab** / refresh / detail), pager `< 1 / 4 >` + swipe antar order aktif, double-order banner dari `multi_stop`, marker driver digabung per driver (badge jumlah order) dengan label `Nama · ETA`, rute terpilih hijau dengan casing + dash flow, order lain ghosted putus-putus, tombol **Lihat semua** dan bottom sheet yang bisa di-drag.
   - **Pesanan**: daftar lapang dengan pencarian (`/` shortcut), tab filter berhitung (Semua/Aktif/Selesai/Batal), pager, detail drawer dengan timeline, konfirmasi hapus via dialog, dan **Ekspor CSV**.
   - **Rapor**: hero angka hari ini + ringkasan KPI, grafik Chart.js bertema, rentang **7H / 30H / 90H**, top merchant, dan distribusi status.
-  - **Navigasi hash** (`#/peta`, `#/pesanan`, `#/analitik`, `#/tempel`) — tombol Back browser & deep link berfungsi; transisi halaman pakai View Transitions API.
+  - **Navigasi hash** (`#/peta`, `#/pesanan`, `#/analitik`, `#/tempel`) — tombol Back browser & deep link berfungsi; perpindahan halaman beranimasi slide/fade, baris daftar & kartu muncul bertahap, indikator bottom tab meluncur, drawer/dialog beranimasi buka-tutup, dan layout mobile aman dari overflow horizontal.
   - **ETA countdown lokal** per detik, tema Light / Dark tersimpan di `localStorage` dan sinkron ke MapLibre + Chart.js, serta dukungan `prefers-reduced-motion` dan `focus-visible`.
   - Zona waktu **WIB (`Asia/Jakarta`)** akurat untuk semua jam dan statistik.
 - **Android Native App (`android/`) — Kotlin + Jetpack Compose**

@@ -1,5 +1,7 @@
 package com.garp.tracker
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -405,12 +407,23 @@ fun GarpBottomBar(store: GarpStore) {
         ) {
             GarpPage.values().forEach { p ->
                 val active = store.page == p
-                val tint = if (active) c.greenDark else c.faint
+                val tint by animateColorAsState(
+                    targetValue = if (active) c.greenDark else c.faint,
+                    animationSpec = tween(200),
+                    label = "navTint",
+                )
+                val pill by animateColorAsState(
+                    targetValue = if (active) c.greenTint else Color.Transparent,
+                    animationSpec = tween(200),
+                    label = "navPill",
+                )
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .height(64.dp)
+                        .padding(vertical = 6.dp, horizontal = 4.dp)
                         .clip(RoundedCornerShape(12.dp))
+                        .background(pill)
                         .clickable { store.page = p },
                     contentAlignment = Alignment.Center,
                 ) {

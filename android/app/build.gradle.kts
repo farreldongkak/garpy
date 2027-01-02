@@ -12,8 +12,8 @@ android {
         applicationId = "com.garp.tracker"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "3.1.0"
+        versionCode = 6
+        versionName = "3.1.1"
     }
 
     splits {

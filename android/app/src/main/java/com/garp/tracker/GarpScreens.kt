@@ -56,7 +56,6 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -959,21 +958,6 @@ fun AddScreen(store: GarpStore) {
                     )
                 }
             }
-            Spacer(Modifier.height(14.dp))
-            Text(
-                text = "Isi contoh link dummy",
-                color = c.muted,
-                fontFamily = GarpDisplay,
-                fontSize = 12.sp,
-                textDecoration = TextDecoration.Underline,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable {
-                        draft = "Lacak pesanan saya dari Warung Soto Ambyar. https://app.grab.com/s/6fErEvQn"
-                        if (store.addFeedback != null) store.clearAddFeedback()
-                    }
-                    .padding(vertical = 4.dp),
-            )
         }
         Spacer(Modifier.height(24.dp))
     }

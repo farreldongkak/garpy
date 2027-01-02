@@ -122,8 +122,8 @@ export function AnalyticsPage({ store }) {
         <Card className="p-[22px] text-[13px] text-muted">Menunggu data dari server…</Card>
       ) : (
         <>
-          <div className="mb-4 grid gap-4 md:grid-cols-[1.1fr_1fr]">
-            <Card className="p-[22px] md:px-6">
+          <div className="list-stagger mb-4 grid min-w-0 gap-4 md:grid-cols-[1.1fr_1fr]">
+            <Card className="min-w-0 p-[22px] md:px-6">
               <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-muted">
                 <span className="size-1.5 rounded-full bg-green" />
                 Hari ini
@@ -134,7 +134,7 @@ export function AnalyticsPage({ store }) {
                 {(stats.active ?? 0) > 0 ? `${stats.active} pengantaran lagi jalan` : 'Belum ada yang jalan saat ini'}
               </div>
             </Card>
-            <Card className="flex flex-col justify-center px-[22px] py-3">
+            <Card className="flex min-w-0 flex-col justify-center px-[22px] py-3">
               <SummaryRow label="Sedang aktif" value={String(stats.active ?? 0)} />
               <SummaryRow label="Total pesanan" value={String(stats.total ?? 0)} />
               <SummaryRow label="Selesai" value={String(stats.completed ?? 0)} />
@@ -144,14 +144,14 @@ export function AnalyticsPage({ store }) {
             </Card>
           </div>
 
-          <div className="grid items-start gap-4 md:grid-cols-[1.5fr_1fr]">
-            <Card className="px-5 pb-4 pt-[18px]">
+          <div className="list-stagger grid min-w-0 items-start gap-4 md:grid-cols-[1.5fr_1fr]">
+            <Card className="min-w-0 overflow-hidden px-5 pb-4 pt-[18px]">
               <div className="mb-2.5 flex items-start justify-between gap-3">
-                <div>
+                <div className="min-w-0">
                   <h3 className="m-0 text-[15px] font-bold text-ink">Pesanan per hari</h3>
                   <p className="mt-0.5 text-xs text-muted">{note}</p>
                 </div>
-                <div className="flex gap-0.5 rounded-[9px] bg-surface2 p-[3px]">
+                <div className="flex shrink-0 gap-0.5 rounded-[9px] bg-surface2 p-[3px]">
                   {[7, 30, 90].map((r) => (
                     <button
                       key={r}
@@ -172,15 +172,15 @@ export function AnalyticsPage({ store }) {
               </div>
             </Card>
 
-            <div className="flex flex-col gap-4">
-              <Card className="px-[18px] py-4">
+            <div className="flex min-w-0 flex-col gap-4">
+              <Card className="min-w-0 px-[18px] py-4">
                 <div className="mb-1.5"><h3 className="m-0 text-[15px] font-bold text-ink">Paling sering dipesan</h3></div>
                 {(stats.top_merchants || []).length === 0 ? (
                   <p className="text-[12.5px] text-muted">Belum ada data merchant.</p>
                 ) : (
-                  <ol className="m-0 list-none p-0">
+                  <ol className="m-0 min-w-0 list-none p-0">
                     {stats.top_merchants.slice(0, 5).map((m, i) => (
-                      <li key={`${m.name}-${i}`} className="flex items-center gap-2.5 border-b border-bordersoft py-[7px] text-[12.5px] last:border-b-0">
+                      <li key={`${m.name}-${i}`} className="flex min-w-0 items-center gap-2.5 border-b border-bordersoft py-[7px] text-[12.5px] last:border-b-0">
                         <span className="w-[18px] font-mono text-[10px] text-faint">{String(i + 1).padStart(2, '0')}</span>
                         <span className="min-w-0 flex-1 truncate text-slate" title={m.name}>{m.name}</span>
                         <span className="font-mono text-[11px] font-semibold text-ink">{m.count}×</span>
@@ -190,7 +190,7 @@ export function AnalyticsPage({ store }) {
                 )}
               </Card>
 
-              <Card className="px-[18px] py-4">
+              <Card className="min-w-0 px-[18px] py-4">
                 <div className="mb-3"><h3 className="m-0 text-[15px] font-bold text-ink">Distribusi status</h3></div>
                 <div className="mb-3 flex h-2.5 overflow-hidden rounded-full bg-surface2">
                   {distRows.filter((r) => (stats.status_breakdown?.[r.key] || 0) > 0).map((r) => (

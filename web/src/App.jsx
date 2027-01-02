@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TooltipProvider } from './components/ui/tooltip';
 import { Sidebar } from './components/Sidebar';
 import { BottomNav } from './components/BottomNav';
@@ -12,6 +12,37 @@ import { Toasts } from './components/Toasts';
 import { useGarp } from './lib/useGarp';
 import { activeOrders } from './lib/format';
 
+const PAGE_ANIM_FALLBACK_MS = 600;
+
+function usePageLayers(page) {
+  const [layers, setLayers] = useState(() => (
+    page === 'map' ? [] : [{ id: 0, page, exiting: false, exitMode: 'behind' }]
+  ));
+  const prevRef = useRef(page);
+  const seqRef = useRef(1);
+
+  useEffect(() => {
+    if (prevRef.current === page) return;
+    prevRef.current = page;
+    const id = seqRef.current++;
+    const exitMode = page === 'map' ? 'fade' : 'behind';
+    setLayers((cur) => [
+      ...cur.filter((l) => !l.exiting).map((l) => ({ ...l, exiting: true, exitMode })),
+      ...(page === 'map' ? [] : [{ id, page, exiting: false, exitMode }]),
+    ]);
+    const timer = setTimeout(() => {
+      setLayers((cur) => cur.filter((l) => !l.exiting));
+    }, PAGE_ANIM_FALLBACK_MS);
+    return () => clearTimeout(timer);
+  }, [page]);
+
+  const removeLayer = useCallback((id) => {
+    setLayers((cur) => cur.filter((l) => l.id !== id));
+  }, []);
+
+  return { layers, removeLayer };
+}
+
 export default function App() {
   const store = useGarp();
   const [tick, setTick] = useState(0);
@@ -23,21 +54,34 @@ export default function App() {
 
   const activeCount = useMemo(() => activeOrders(store.orders).length, [store.orders]);
   const { page } = store;
+  const { layers, removeLayer } = usePageLayers(page);
 
   return (
     <TooltipProvider delayDuration={120}>
-      <div className="flex h-full overflow-hidden bg-bg">
+      <div className="flex h-full w-full overflow-hidden bg-bg">
         <Sidebar store={store} />
         <div className="relative flex h-full min-w-0 flex-1 flex-col">
-          <main className="relative min-h-0 flex-1 overflow-hidden">
+          <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
             <MapPage store={store} tick={tick} />
-            {page !== 'map' && (
-              <div className="absolute inset-0 z-40 overflow-y-auto bg-bg">
-                {page === 'orders' && <OrdersPage store={store} />}
-                {page === 'analytics' && <AnalyticsPage store={store} />}
-                {page === 'add' && <AddPage store={store} />}
+            {layers.map((layer) => (
+              <div
+                key={layer.id}
+                aria-hidden={layer.exiting || undefined}
+                onAnimationEnd={(e) => {
+                  if (layer.exiting && e.target === e.currentTarget) removeLayer(layer.id);
+                }}
+                className={[
+                  'garp-page absolute inset-0 z-40 overflow-x-hidden overflow-y-auto bg-bg',
+                  layer.exiting
+                    ? `${layer.exitMode === 'fade' ? 'page-exit' : 'page-exit-behind'} pointer-events-none`
+                    : 'page-enter',
+                ].join(' ')}
+              >
+                {layer.page === 'orders' && <OrdersPage store={store} />}
+                {layer.page === 'analytics' && <AnalyticsPage store={store} />}
+                {layer.page === 'add' && <AddPage store={store} />}
               </div>
-            )}
+            ))}
           </main>
           {page !== 'map' && <BottomNav store={store} activeCount={activeCount} />}
         </div>

@@ -75,14 +75,6 @@ export function AddPage({ store }) {
               {addFeedback.text}
             </p>
           )}
-
-          <button
-            type="button"
-            className="mt-3.5 text-xs text-muted underline transition-colors hover:text-ink"
-            onClick={() => onChange('Lacak pesanan saya dari Warung Soto Ambyar. https://app.grab.com/s/6fErEvQn')}
-          >
-            Isi contoh link dummy
-          </button>
         </form>
       </Card>
     </div>

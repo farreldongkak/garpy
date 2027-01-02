@@ -651,6 +651,7 @@ export function MapPage({ store, tick }) {
             <span className="block h-1 w-10 rounded-full bg-[#D5DAE1] dark:bg-[#3A434E]" />
           </div>
 
+          <div key={activeSelected.id} className="animate-slide-up">
           <div className="flex items-center justify-between gap-2.5">
             <StatusPill status={activeSelected.status} />
             {actives.length > 1 && (
@@ -695,7 +696,7 @@ export function MapPage({ store, tick }) {
           </div>
 
           {!sheetCollapsed && (
-            <div>
+            <div className="animate-slide-up">
               <div className="mt-4 flex items-center gap-2.5">
                 <span className="grid size-[42px] shrink-0 place-items-center rounded-xl bg-surface2 text-slate">
                   <Store className="size-5" />
@@ -769,6 +770,7 @@ export function MapPage({ store, tick }) {
               </div>
             </div>
           )}
+          </div>
         </aside>
       )}
 

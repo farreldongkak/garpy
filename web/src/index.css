@@ -68,14 +68,52 @@ html[data-theme="dark"] {
 }
 
 @layer base {
-  html, body, #root { height: 100%; }
+  html, body, #root { height: 100%; max-width: 100%; }
+  html, body { overflow: hidden; overscroll-behavior: none; }
   body {
     @apply bg-bg text-ink font-sans antialiased;
     margin: 0;
     overflow: hidden;
   }
+  #root { width: 100%; overflow: hidden; }
   button, input, textarea { font-family: inherit; }
   :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+}
+
+/* ---------- page transitions ---------- */
+.garp-page {
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.page-enter { animation: garp-page-in .26s cubic-bezier(.32,.72,0,1); }
+.page-exit { animation: garp-page-out .2s cubic-bezier(.4,0,1,1) both; }
+.page-exit-behind { animation: garp-page-behind .26s cubic-bezier(.32,.72,0,1) both; }
+
+@keyframes garp-page-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes garp-page-out {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-8px); }
+}
+@keyframes garp-page-behind {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 1; transform: translateY(-6px) scale(.992); }
+}
+
+/* ---------- staggered entrances ---------- */
+.list-stagger > * { animation: garp-rise .3s cubic-bezier(.32,.72,0,1) both; }
+.list-stagger > *:nth-child(1) { animation-delay: 20ms; }
+.list-stagger > *:nth-child(2) { animation-delay: 60ms; }
+.list-stagger > *:nth-child(3) { animation-delay: 100ms; }
+.list-stagger > *:nth-child(4) { animation-delay: 140ms; }
+.list-stagger > *:nth-child(5) { animation-delay: 180ms; }
+.orders-stagger > * { animation: garp-rise .28s cubic-bezier(.32,.72,0,1) both; }
+
+@keyframes garp-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 /* ---------- map markers ---------- */
@@ -99,6 +137,8 @@ html[data-theme="dark"] {
 .poi-marker { width: 30px; height: 30px; border-radius: 50%; background: #161A1D; color: #fff; border: 3px solid #fff; box-shadow: 0 4px 12px rgba(16,24,40,.28); display: grid; place-items: center; }
 .poi-marker svg { width: 16px; height: 16px; }
 .poi-marker.store { background: #00804A; }
+.maplibregl-map { overflow: hidden; }
+.maplibregl-canvas { max-width: 100%; }
 .maplibregl-ctrl-attrib { border-radius: 8px; font-family: "Inter", sans-serif; font-size: 10px; }
 .maplibregl-ctrl-bottom-right { margin: 0 6px 6px 0; }
 
@@ -106,7 +146,7 @@ html[data-theme="dark"] {
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-.tc-segs i { display: block; flex: 1; height: 6px; border-radius: 999px; background: var(--track); }
+.tc-segs i { display: block; flex: 1; height: 6px; border-radius: 999px; background: var(--track); transition: background .3s ease; }
 .tc-segs i.done { background: var(--green); }
 .tc-segs i.now { background: var(--ink); }
 
