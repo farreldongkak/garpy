@@ -1,0 +1,115 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face { font-family: "Inter"; src: url("/fonts/inter-400.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/fonts/inter-500.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/fonts/inter-600.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/fonts/inter-700.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/fonts/inter-800.woff2") format("woff2"); font-weight: 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/fonts/jbmono-500.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/fonts/jbmono-600.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/fonts/jbmono-700.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+
+:root {
+  --bg: #F1F3F5;
+  --surface: #FFFFFF;
+  --surface-2: #F5F6F8;
+  --track: #E9EDF2;
+  --ink: #161A1D;
+  --slate: #383E43;
+  --muted: #697078;
+  --faint: #9AA1A9;
+  --border: #E5E9F0;
+  --border-soft: #F0F2F5;
+  --green: #00B14F;
+  --green-dark: #00804A;
+  --green-tint: #E6F8EE;
+  --on-green: #FFFFFF;
+  --mint: #CCEFDC;
+  --orange: #F38522;
+  --orange-tint: #FEF1E4;
+  --orange-ink: #C46A0E;
+  --coral: #EE6352;
+  --coral-tint: #FDECEA;
+  --coral-ink: #C9473A;
+  --sunflower: #F7C942;
+  --blue: #2F6FED;
+  --blue-tint: #EAF1FE;
+  color-scheme: light;
+}
+
+html[data-theme="dark"] {
+  --bg: #0E1216;
+  --surface: #14191F;
+  --surface-2: #1A2027;
+  --track: #232A33;
+  --ink: #F2F5F8;
+  --slate: #CBD2DA;
+  --muted: #8B949E;
+  --faint: #5E6771;
+  --border: #262D36;
+  --border-soft: #1E252D;
+  --green: #00C15A;
+  --green-dark: #5BE38F;
+  --green-tint: #1B3A2A;
+  --on-green: #06130C;
+  --mint: #1F4A32;
+  --orange: #F38522;
+  --orange-tint: #3A2A1A;
+  --orange-ink: #FFA94D;
+  --coral: #EE6352;
+  --coral-tint: #3A2220;
+  --coral-ink: #FF8A7A;
+  --sunflower: #F7C942;
+  --blue: #6EA0FF;
+  --blue-tint: #1B2A45;
+  color-scheme: dark;
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    @apply bg-bg text-ink font-sans antialiased;
+    margin: 0;
+    overflow: hidden;
+  }
+  button, input, textarea { font-family: inherit; }
+  :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+}
+
+/* ---------- map markers ---------- */
+.driver-marker { display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer; }
+.driver-pin {
+  position: relative; width: 36px; height: 36px; border-radius: 50%; background: var(--pin-color, #383E43);
+  border: 3px solid #fff; box-shadow: 0 4px 12px rgba(16,24,40,.28); display: grid; place-items: center;
+  color: #fff; transition: width .18s, height .18s, box-shadow .18s, background .18s;
+}
+.driver-pin svg { width: 18px; height: 18px; }
+.driver-marker.selected .driver-pin { width: 46px; height: 46px; background: #00B14F; box-shadow: 0 0 0 7px rgba(0,177,79,.16), 0 8px 18px rgba(16,24,40,.28); }
+.driver-marker.selected .driver-pin svg { width: 23px; height: 23px; }
+.driver-count {
+  position: absolute; top: -6px; right: -6px; min-width: 19px; height: 19px; padding: 0 4px; border-radius: 999px;
+  background: #fff; color: #161A1D; border: 1.5px solid #fff; box-shadow: 0 2px 8px rgba(16,24,40,.28);
+  font-family: "Inter", sans-serif; font-size: 10px; font-weight: 700; display: grid; place-items: center;
+}
+.driver-label { display: none; background: var(--surface); color: var(--ink); border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 700; box-shadow: 0 1px 2px rgba(16,24,40,.08), 0 6px 16px rgba(16,24,40,.12); white-space: nowrap; }
+.driver-marker.selected .driver-label { display: block; }
+.driver-marker.selected { z-index: 5; }
+.poi-marker { width: 30px; height: 30px; border-radius: 50%; background: #161A1D; color: #fff; border: 3px solid #fff; box-shadow: 0 4px 12px rgba(16,24,40,.28); display: grid; place-items: center; }
+.poi-marker svg { width: 16px; height: 16px; }
+.poi-marker.store { background: #00804A; }
+.maplibregl-ctrl-attrib { border-radius: 8px; font-family: "Inter", sans-serif; font-size: 10px; }
+.maplibregl-ctrl-bottom-right { margin: 0 6px 6px 0; }
+
+/* ---------- utilities ---------- */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+.tc-segs i { display: block; flex: 1; height: 6px; border-radius: 999px; background: var(--track); }
+.tc-segs i.done { background: var(--green); }
+.tc-segs i.now { background: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+}

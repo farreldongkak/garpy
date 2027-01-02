@@ -1,6 +1,6 @@
 # GARP v2 — GrabFood Live Order Tracker (`garpy`)
 
-Self-hosted GrabFood Live Order Tracker dengan backend **Node.js ≥ 22.5 zero-dependency** (`node:http` + `node:sqlite`), **Unified SSE** anti-bocor untuk multi-order aktif bersamaan, UI/UX **Light & Dark Theme** ala Grab (Map-First Edge-to-Edge di mobile), serta app **Android native Kotlin + Jetpack Compose** dengan tampilan yang sama.
+Self-hosted GrabFood Live Order Tracker dengan backend **Node.js ≥ 22.5 zero-dependency** (`node:http` + `node:sqlite`), **Unified SSE** anti-bocor untuk multi-order aktif bersamaan, frontend **React 18 + Vite + Tailwind CSS + komponen shadcn/ui (Radix)** dengan **Light & Dark Theme** ala Grab (Map-First Edge-to-Edge di mobile), serta app **Android native Kotlin + Jetpack Compose** dengan tampilan yang sama.
 
 ## Fitur Utama
 
@@ -14,7 +14,8 @@ Self-hosted GrabFood Live Order Tracker dengan backend **Node.js ≥ 22.5 zero-d
   - **Concurrent Isolated Poller (`Promise.allSettled`)** per order dengan lock `inFlight` dan backoff `429` terpisah.
   - Deduplikasi berdasarkan `link`, `share_id`, dan `orderId`.
 - **UI/UX "Satu Tiket" + Light & Dark Theme**
-  - **Palet Grab-inspired**: tipografi **Inter + JetBrains Mono** (self-hosted di `public/fonts/`, aman offline), aksen Grab Green `#00B14F`, permukaan putih/abu bersih dengan border halus, sidebar di desktop dan bottom tab di mobile, peta light/dark custom.
+  - **Palet Grab-inspired**: tipografi **Inter + JetBrains Mono** (self-hosted di `public/fonts/`, aman offline), aksen Grab Green `#00B14F`, permukaan putih/abu bersih dengan border halus, **sidebar desktop yang bisa di-compact jadi rail ikon** (tersimpan di `localStorage`, dengan tooltip), dan bottom tab di mobile, peta light/dark custom.
+  - **Komponen shadcn/ui (Radix)**: Button, Badge/StatusPill, Card, Tabs, Dialog (drawer detail + konfirmasi), Tooltip — semua di-styling dengan token desain GARP; source di `web/src/`, hasil build masuk `public/`.
   - **Map-First "Satu Tiket"**: peta full-bleed dengan kontrol mengambang, kartu tiket fokus di bawah (status, headline, ETA + jam sampai, progress 4 segmen, merchant, driver + rating, aksi **Buka di Grab** / refresh / detail), pager `< 1 / 4 >` + swipe antar order aktif, double-order banner dari `multi_stop`, marker driver digabung per driver (badge jumlah order) dengan label `Nama · ETA`, rute terpilih hijau dengan casing + dash flow, order lain ghosted putus-putus, tombol **Lihat semua** dan bottom sheet yang bisa di-drag.
   - **Pesanan**: daftar lapang dengan pencarian (`/` shortcut), tab filter berhitung (Semua/Aktif/Selesai/Batal), pager, detail drawer dengan timeline, konfirmasi hapus via dialog, dan **Ekspor CSV**.
   - **Rapor**: hero angka hari ini + ringkasan KPI, grafik Chart.js bertema, rentang **7H / 30H / 90H**, top merchant, dan distribusi status.
@@ -38,6 +39,16 @@ Jalankan test:
 
 ```bash
 npm test
+```
+
+## Frontend Web (React + Vite + Tailwind + shadcn/ui)
+
+Source ada di `web/` (React 18, Vite, Tailwind CSS, Radix UI / komponen shadcn-style). Hasil build di-commit ke `public/` supaya runtime server & Docker tetap zero-dependency tanpa langkah build.
+
+```bash
+npm install          # sekali saja (devDependencies frontend)
+npm run build:web    # build web/ → public/ (index.html + assets/)
+npm run dev:web      # opsional: Vite dev server :5173, proxy /api → :3000
 ```
 
 ## Deployment & Build APK
