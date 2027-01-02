@@ -7,7 +7,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -47,14 +48,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -79,95 +76,8 @@ fun rememberSecondTick(): Int {
     return tick
 }
 
-@Composable
-private fun KickerRow(label: String, idx: String, modifier: Modifier = Modifier) {
-    val c = LocalGarpColors.current
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = label.uppercase(),
-            color = c.ink3,
-            fontFamily = GarpMono,
-            fontSize = 9.5.sp,
-            letterSpacing = 1.4.sp,
-        )
-        Text(
-            text = " / ",
-            color = c.green,
-            fontFamily = GarpMono,
-            fontSize = 9.5.sp,
-            letterSpacing = 1.4.sp,
-        )
-        Text(
-            text = idx,
-            color = c.ink3,
-            fontFamily = GarpMono,
-            fontSize = 9.5.sp,
-            letterSpacing = 1.4.sp,
-        )
-    }
-}
-
-@Composable
-fun OrderStatusPill(status: String, text: String, modifier: Modifier = Modifier, rotated: Boolean = false) {
-    val c = LocalGarpColors.current
-    val fg = when (status) {
-        "ontheway" -> c.green
-        "allocated" -> c.blue
-        "prepare" -> c.amber
-        "cancelled", "expired" -> c.red
-        else -> c.ink3
-    }
-    val bg = when (status) {
-        "ontheway" -> c.greenSoft
-        "allocated" -> c.blueSoft
-        "prepare" -> c.amberSoft
-        "cancelled", "expired" -> c.redSoft
-        else -> Color.Transparent
-    }
-    val shape = RoundedCornerShape(3.dp)
-    var m = modifier
-    if (rotated) m = m.rotate(-1.5f)
-    Box(
-        modifier = m
-            .background(bg, shape)
-            .border(1.5.dp, fg, shape)
-            .padding(horizontal = 7.dp, vertical = 3.dp),
-    ) {
-        Text(
-            text = text.uppercase(),
-            color = fg,
-            fontFamily = GarpMono,
-            fontWeight = FontWeight.Medium,
-            fontSize = 8.5.sp,
-            letterSpacing = 0.5.sp,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun SubtleButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color? = null) {
-    val c = LocalGarpColors.current
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(5.dp))
-            .border(1.5.dp, c.line2, RoundedCornerShape(5.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-    ) {
-        Text(
-            text = text,
-            color = color ?: c.ink,
-            fontFamily = GarpDisplay,
-            fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
-            maxLines = 1,
-        )
-    }
-}
-
 /* ==========================================================================
-   ORDERS LEDGER
+   ORDERS — airy list
    ========================================================================== */
 
 @Composable
@@ -197,7 +107,7 @@ fun OrdersScreen(store: GarpStore) {
         }
         true
     }
-    val pageSize = 20
+    val pageSize = 15
     val total = filtered.size
     val pages = ((total + pageSize - 1) / pageSize).coerceAtLeast(1)
     LaunchedEffect(total) {
@@ -208,181 +118,188 @@ fun OrdersScreen(store: GarpStore) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(c.paper)
+            .background(c.bg)
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 24.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 24.dp),
     ) {
-        KickerRow("Buku pesanan", "02")
-        Spacer(Modifier.height(7.dp))
-        Text(
-            text = "Semua tiket",
-            color = c.ink,
-            fontFamily = GarpDisplay,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 32.sp,
-            lineHeight = 33.sp,
-            letterSpacing = (-1.1).sp,
-        )
-        Spacer(Modifier.height(7.dp))
-        Text(
-            text = "${all.size} tiket · ${counts["active"] ?: 0} aktif",
-            color = c.ink2,
-            fontFamily = GarpDisplay,
-            fontSize = 12.5.sp,
-        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "Pesanan",
+                    color = c.ink,
+                    fontFamily = GarpDisplay,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 26.sp,
+                    letterSpacing = (-0.6).sp,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "${all.size} tiket · ${counts["active"] ?: 0} aktif",
+                    color = c.muted,
+                    fontFamily = GarpDisplay,
+                    fontSize = 12.5.sp,
+                )
+            }
+            GarpButton("Tempel link", { store.page = GarpPage.ADD }, small = true)
+        }
         Spacer(Modifier.height(16.dp))
 
-        ShadowBox(
-            modifier = Modifier.fillMaxWidth(),
-            bg = c.card,
-            border = c.ink,
-            shadow = c.ink,
-            offset = 4.dp,
-            radius = 8.dp,
-            contentPadding = PaddingValues(0.dp),
-            contentAlignment = Alignment.TopStart,
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(c.surface, RoundedCornerShape(10.dp))
+                .border(1.dp, c.border, RoundedCornerShape(10.dp)),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.fillMaxWidth()) {
+            Spacer(Modifier.width(11.dp))
+            Icon(Icons.Filled.Search, contentDescription = null, tint = c.muted, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(7.dp))
+            GarpInput(
+                value = search,
+                onValueChange = {
+                    search = it
+                    page = 1
+                },
+                modifier = Modifier.weight(1f),
+                placeholder = "Cari merchant, kode, atau driver…",
+                singleLine = true,
+                filled = false,
+                bordered = false,
+                fontSize = 13.sp,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+
+        val filters = listOf(
+            "all" to "Semua",
+            "active" to "Aktif",
+            "completed" to "Selesai",
+            "cancelled" to "Batal",
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            for ((key, label) in filters) {
+                val active = filter == key
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(c.paper2)
-                        .padding(12.dp),
+                    modifier = Modifier.clickable {
+                        filter = key
+                        page = 1
+                    },
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    GarpInput(
-                        value = search,
-                        onValueChange = {
-                            search = it
-                            page = 1
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = "Cari merchant, kode, atau driver…",
-                        singleLine = true,
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = label,
+                            color = if (active) c.ink else c.muted,
+                            fontFamily = GarpDisplay,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 13.sp,
+                        )
+                        val count = counts[key] ?: 0
+                        if (count > 0) {
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = count.toString(),
+                                color = if (active) c.slate else c.faint,
+                                fontFamily = GarpMono,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 10.5.sp,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(if (active) c.ink else Color.Transparent, RoundedCornerShape(2.dp)),
+                    )
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+        Spacer(Modifier.height(12.dp))
+
+        SurfaceCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+            if (slice.isEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 44.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = "TIDAK KETEMU",
+                        color = c.faint,
+                        fontFamily = GarpMono,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Belum ada tiket yang cocok",
+                        color = c.ink,
+                        fontFamily = GarpDisplay,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        text = "Ubah filter atau kata kunci, atau tempel share link GrabFood baru.",
+                        color = c.muted,
+                        fontFamily = GarpDisplay,
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            } else {
+                slice.forEachIndexed { index, order ->
+                    key(order.id) {
+                        OrderRow(
+                            order = order,
+                            rowColor = parseHexColor(store.colorFor(order.id)),
+                            tick = tick,
+                            onOpen = { store.drawerOrderId = order.id },
+                        )
+                    }
+                    if (index < slice.lastIndex) {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(c.borderSoft))
+                    }
+                }
+            }
+
+            if (total > pageSize) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(c.borderSoft))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    val startIdx = (page - 1) * pageSize + 1
+                    val endIdx = minOf(total, page * pageSize)
+                    Text(
+                        text = "$startIdx–$endIdx / $total",
+                        color = c.muted,
+                        fontFamily = GarpMono,
                         fontSize = 11.sp,
                     )
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val filters = listOf(
-                            "all" to "Semua",
-                            "active" to "Aktif",
-                            "completed" to "Selesai",
-                            "cancelled" to "Batal",
-                        )
-                        for ((key, label) in filters) {
-                            val active = filter == key
-                            val count = counts[key] ?: 0
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(if (active) c.ink else Color.Transparent)
-                                    .clickable {
-                                        filter = key
-                                        page = 1
-                                    }
-                                    .padding(horizontal = 9.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = label.uppercase(),
-                                    color = if (active) c.paper else c.ink2,
-                                    fontFamily = GarpMono,
-                                    fontSize = 9.sp,
-                                    letterSpacing = 0.5.sp,
-                                )
-                                if (count > 0) {
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = count.toString(),
-                                        color = if (active) c.paper.copy(alpha = 0.65f) else c.ink3.copy(alpha = 0.7f),
-                                        fontFamily = GarpMono,
-                                        fontSize = 9.sp,
-                                    )
-                                }
-                            }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PagerButton("‹", enabled = page > 1) { page-- }
+                        Box(
+                            modifier = Modifier
+                                .height(30.dp)
+                                .background(c.ink, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 9.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("$page/$pages", color = c.surface, fontFamily = GarpMono, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
                         }
-                    }
-                }
-                Box(Modifier.fillMaxWidth().height(1.5.dp).background(c.ink))
-
-                if (slice.isEmpty()) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 40.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Kicker("TIDAK KETEMU")
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "Belum ada tiket yang cocok",
-                            color = c.ink,
-                            fontFamily = GarpDisplay,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp,
-                            letterSpacing = (-0.5).sp,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "Ubah filter atau kata kunci, atau tempel share link GrabFood baru.",
-                            color = c.ink2,
-                            fontFamily = GarpDisplay,
-                            fontSize = 12.5.sp,
-                            lineHeight = 18.sp,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        GarpButton("Tempel link Grab", { store.page = GarpPage.ADD }, trailing = "→")
-                    }
-                } else {
-                    slice.forEachIndexed { index, order ->
-                        key(order.id) {
-                            OrderRow(
-                                order = order,
-                                rowColor = parseHexColor(store.colorFor(order.id)),
-                                tick = tick,
-                                onOpen = { store.drawerOrderId = order.id },
-                                onPeta = {
-                                    store.selectedId = order.id
-                                    store.page = GarpPage.MAP
-                                },
-                                onDelete = { store.askDelete(order) },
-                            )
-                            if (index < slice.lastIndex) {
-                                DashedLine(color = c.line2)
-                            }
-                        }
-                    }
-                }
-
-                if (total > pageSize) {
-                    Box(Modifier.fillMaxWidth().height(1.5.dp).background(c.ink))
-                    Row(
-                        modifier = Modifier.fillMaxWidth().background(c.paper2).padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        val startIdx = (page - 1) * pageSize + 1
-                        val endIdx = minOf(total, page * pageSize)
-                        Text(
-                            text = "$startIdx–$endIdx / $total",
-                            color = c.ink3,
-                            fontFamily = GarpMono,
-                            fontSize = 9.5.sp,
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            PagerButton("‹", enabled = page > 1) { page-- }
-                            Box(
-                                modifier = Modifier
-                                    .background(c.ink, RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                            ) {
-                                Text("$page/$pages", color = c.paper, fontFamily = GarpMono, fontSize = 10.5.sp)
-                            }
-                            PagerButton("›", enabled = page < pages) { page++ }
-                        }
+                        PagerButton("›", enabled = page < pages) { page++ }
                     }
                 }
             }
@@ -396,17 +313,19 @@ private fun PagerButton(label: String, enabled: Boolean, onClick: () -> Unit) {
     val c = LocalGarpColors.current
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(c.card)
-            .border(1.5.dp, c.ink, RoundedCornerShape(4.dp))
+            .height(30.dp)
+            .background(c.surface, RoundedCornerShape(8.dp))
+            .border(1.dp, c.border, RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(8.dp))
             .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 9.dp, vertical = 5.dp),
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
-            color = if (enabled) c.ink else c.ink3.copy(alpha = 0.4f),
-            fontFamily = GarpMono,
-            fontSize = 11.sp,
+            color = if (enabled) c.ink else c.faint.copy(alpha = 0.5f),
+            fontFamily = GarpDisplay,
+            fontSize = 13.sp,
         )
     }
 }
@@ -417,79 +336,78 @@ private fun OrderRow(
     rowColor: Color,
     tick: Int,
     onOpen: () -> Unit,
-    onPeta: () -> Unit,
-    onDelete: () -> Unit,
 ) {
     val c = LocalGarpColors.current
     val active = order.isActive
     val etaRem = GarpFormat.etaRemaining(order)
     val hasEta = active && etaRem != null && tick >= 0
-    val statusText = statusLabel(order.status) + if (hasEta) " · ${GarpFormat.fmtEtaShortFor(order)}" else ""
-    val compactInfo = listOfNotNull(
-        GarpFormat.wibDateTime(order.createdAt),
-        order.driverName ?: order.bookingCode ?: order.id,
-    ).joinToString(" · ")
+    val sub = listOfNotNull(order.bookingCode ?: order.id, order.driverName).joinToString(" · ")
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(c.card)
-            .drawBehind {
-                if (active) {
-                    drawRect(
-                        color = rowColor,
-                        topLeft = Offset(0f, 10.dp.toPx()),
-                        size = Size(3.dp.toPx(), (size.height - 20.dp.toPx()).coerceAtLeast(0f)),
-                    )
-                }
-            }
             .clickable { onOpen() }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(Modifier.size(8.dp).background(if (active) rowColor else c.border, CircleShape))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (active) {
-                    Box(Modifier.size(7.dp).background(rowColor, RoundedCornerShape(2.dp)))
-                    Spacer(Modifier.width(6.dp))
-                }
-                Text(
-                    text = order.merchant ?: "Menunggu data…",
-                    color = c.ink,
-                    fontFamily = GarpDisplay,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.5.sp,
-                    letterSpacing = (-0.2).sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(5.dp))
             Text(
-                text = compactInfo,
-                color = c.ink3,
+                text = order.merchant ?: "Menunggu data…",
+                color = c.ink,
+                fontFamily = GarpDisplay,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = sub,
+                color = c.muted,
                 fontFamily = GarpMono,
-                fontSize = 9.5.sp,
-                lineHeight = 13.sp,
+                fontWeight = FontWeight.Medium,
+                fontSize = 10.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(8.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            OrderStatusPill(order.status, statusText)
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (active) {
-                    GarpButton("Peta", onPeta, primary = false, small = true)
-                }
-                SubtleButton("Hapus", onDelete)
+        Spacer(Modifier.width(10.dp))
+        if (active) {
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = if (hasEta) GarpFormat.fmtEtaFor(order) else "—",
+                    color = c.green,
+                    fontFamily = GarpDisplay,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = statusLabel(order.status),
+                    color = c.muted,
+                    fontFamily = GarpDisplay,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                )
             }
+        } else {
+            Text(
+                text = GarpFormat.wibDateTime(order.createdAt),
+                color = c.muted,
+                fontFamily = GarpMono,
+                fontWeight = FontWeight.Medium,
+                fontSize = 10.5.sp,
+                maxLines = 1,
+            )
         }
     }
 }
 
 /* ==========================================================================
-   ANALYTICS LEDGER
+   RAPOR — hero stat + chart + lists
    ========================================================================== */
 
 @Composable
@@ -501,153 +419,101 @@ fun AnalyticsScreen(store: GarpStore) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(c.paper)
+            .background(c.bg)
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 24.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 24.dp),
     ) {
-        KickerRow("Rapor", "03")
-        Spacer(Modifier.height(7.dp))
         Text(
-            text = "Rapor pengantaran",
+            text = "Rapor",
             color = c.ink,
             fontFamily = GarpDisplay,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = 32.sp,
-            lineHeight = 33.sp,
-            letterSpacing = (-1.1).sp,
+            fontSize = 26.sp,
+            letterSpacing = (-0.6).sp,
         )
-        Spacer(Modifier.height(7.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
-            text = "Catatan aktivitas pengantaran (WIB)",
-            color = c.ink2,
+            text = "Catatan pengantaran · WIB",
+            color = c.muted,
             fontFamily = GarpDisplay,
             fontSize = 12.5.sp,
         )
         Spacer(Modifier.height(16.dp))
 
         if (stats == null) {
-            ShadowBox(
+            SurfaceCard(
                 modifier = Modifier.fillMaxWidth(),
-                bg = c.card,
-                border = c.ink,
-                shadow = c.ink,
-                offset = 4.dp,
-                radius = 8.dp,
-                contentPadding = PaddingValues(20.dp),
+                shape = RoundedCornerShape(20.dp),
+                padding = PaddingValues(22.dp),
             ) {
-                Column(Modifier.fillMaxWidth()) {
-                    Kicker("RAPOR")
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "Menunggu data dari server…",
-                        color = c.ink2,
-                        fontFamily = GarpDisplay,
-                        fontSize = 13.sp,
-                    )
-                }
+                Text(
+                    text = "Menunggu data dari server…",
+                    color = c.muted,
+                    fontFamily = GarpDisplay,
+                    fontSize = 13.sp,
+                )
             }
             return@Column
         }
 
-        // Hero stat
-        ShadowBox(
+        SurfaceCard(
             modifier = Modifier.fillMaxWidth(),
-            bg = c.card,
-            border = c.ink,
-            shadow = c.ink,
-            offset = 5.dp,
-            radius = 8.dp,
-            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 20.dp, bottom = 18.dp),
-            contentAlignment = Alignment.TopStart,
+            shape = RoundedCornerShape(20.dp),
+            padding = PaddingValues(22.dp),
         ) {
-            Box(Modifier.fillMaxWidth()) {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "HARI INI",
-                            color = c.ink2,
-                            fontFamily = GarpMono,
-                            fontSize = 9.5.sp,
-                            letterSpacing = 1.4.sp,
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Box(Modifier.size(6.dp).background(c.green, CircleShape))
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = GarpFormat.wibFullDate(stats.today),
-                        color = c.ink3,
-                        fontFamily = GarpDisplay,
-                        fontSize = 12.5.sp,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = stats.todayCount.toString(),
-                        color = c.ink,
-                        fontFamily = GarpDisplay,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 78.sp,
-                        lineHeight = 78.sp,
-                        letterSpacing = (-4.2).sp,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = if (stats.active > 0) "${stats.active} pengantaran lagi jalan" else "Belum ada yang jalan saat ini",
-                        color = c.ink2,
-                        fontFamily = GarpDisplay,
-                        fontSize = 12.5.sp,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .rotate(9f)
-                        .size(54.dp)
-                        .border(1.5.dp, c.ink.copy(alpha = 0.8f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "WIB",
-                        color = c.ink2,
-                        fontFamily = GarpMono,
-                        fontSize = 8.5.sp,
-                        letterSpacing = 1.sp,
-                    )
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(6.dp).background(c.green, CircleShape))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "Hari ini",
+                    color = c.muted,
+                    fontFamily = GarpDisplay,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.5.sp,
+                )
             }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = GarpFormat.wibFullDate(stats.today),
+                color = c.faint,
+                fontFamily = GarpDisplay,
+                fontSize = 12.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stats.todayCount.toString(),
+                color = c.ink,
+                fontFamily = GarpDisplay,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 64.sp,
+                lineHeight = 66.sp,
+                letterSpacing = (-2.5).sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = if (stats.active > 0) "${stats.active} pengantaran lagi jalan" else "Belum ada yang jalan saat ini",
+                color = c.muted,
+                fontFamily = GarpDisplay,
+                fontSize = 12.5.sp,
+            )
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
-        // Receipt card
-        ShadowBox(
+        SurfaceCard(
             modifier = Modifier.fillMaxWidth(),
-            bg = c.card,
-            border = c.ink,
-            shadow = c.ink,
-            offset = 5.dp,
-            radius = 8.dp,
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp),
-            contentAlignment = Alignment.TopStart,
+            shape = RoundedCornerShape(20.dp),
+            padding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
         ) {
-            Column(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("RINGKASAN", color = c.ink3, fontFamily = GarpMono, fontSize = 8.5.sp, letterSpacing = 1.3.sp)
-                    Text("GARP / WIB", color = c.ink3, fontFamily = GarpMono, fontSize = 8.5.sp, letterSpacing = 1.3.sp)
-                }
-                Spacer(Modifier.height(8.dp))
-                DashedLine(color = c.line2)
-                Spacer(Modifier.height(4.dp))
-                LedgerRow("Sedang aktif", stats.active.toString())
-                LedgerRow("Total pesanan", stats.total.toString())
-                LedgerRow("Selesai", stats.completed.toString())
-                LedgerRow("Batal", stats.cancelled.toString())
-                LedgerRow("Estimasi nilai", GarpFormat.rupiah(stats.value))
-                LedgerRow("Rata-rata tempuh", stats.avgEtaSeconds?.let { GarpFormat.fmtEta(it) } ?: "—")
-            }
+            SummaryRow("Sedang aktif", stats.active.toString())
+            SummaryRow("Total pesanan", stats.total.toString())
+            SummaryRow("Selesai", stats.completed.toString())
+            SummaryRow("Batal", stats.cancelled.toString())
+            SummaryRow("Estimasi nilai", GarpFormat.rupiah(stats.value))
+            SummaryRow("Rata-rata tempuh", stats.avgEtaSeconds?.let { GarpFormat.fmtEta(it) } ?: "—", last = true)
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
-        // Daily chart card
         val series = GarpFormat.buildLastNDays(stats.daily, range)
         val sum = series.sumOf { it.count }
         val peak = series.maxByOrNull { it.count }
@@ -656,232 +522,228 @@ fun AnalyticsScreen(store: GarpStore) {
         } else {
             "$sum pesanan dalam $range hari terakhir"
         }
-        ShadowBox(
+        SurfaceCard(
             modifier = Modifier.fillMaxWidth(),
-            bg = c.card,
-            border = c.ink,
-            shadow = c.ink,
-            offset = 5.dp,
-            radius = 8.dp,
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 14.dp),
-            contentAlignment = Alignment.TopStart,
+            shape = RoundedCornerShape(20.dp),
+            padding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
         ) {
-            Column(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = "Pesanan per hari",
-                            color = c.ink,
-                            fontFamily = GarpDisplay,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
-                            letterSpacing = (-0.3).sp,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = note,
-                            color = c.ink3,
-                            fontFamily = GarpDisplay,
-                            fontSize = 11.sp,
-                            lineHeight = 15.sp,
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        for (r in listOf(7, 30, 90)) {
-                            val active = range == r
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(if (active) c.ink else Color.Transparent)
-                                    .border(1.5.dp, if (active) c.ink else c.line2, RoundedCornerShape(3.dp))
-                                    .clickable { range = r }
-                                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                            ) {
-                                Text(
-                                    text = "${r}H",
-                                    color = if (active) c.paper else c.ink2,
-                                    fontFamily = GarpMono,
-                                    fontSize = 9.sp,
-                                    letterSpacing = 0.4.sp,
-                                )
-                            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Pesanan per hari",
+                        color = c.ink,
+                        fontFamily = GarpDisplay,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = note,
+                        color = c.muted,
+                        fontFamily = GarpDisplay,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Row(
+                    modifier = Modifier
+                        .background(c.surface2, RoundedCornerShape(9.dp))
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    for (r in listOf(7, 30, 90)) {
+                        val active = range == r
+                        Box(
+                            modifier = Modifier
+                                .height(28.dp)
+                                .background(if (active) c.surface else Color.Transparent, RoundedCornerShape(7.dp))
+                                .clip(RoundedCornerShape(7.dp))
+                                .clickable { range = r }
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "${r}H",
+                                color = if (active) c.ink else c.muted,
+                                fontFamily = GarpMono,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 10.5.sp,
+                            )
                         }
                     }
                 }
-                Spacer(Modifier.height(14.dp))
-                DailyBarChart(series = series, animKey = range)
+            }
+            Spacer(Modifier.height(14.dp))
+            DailyBarChart(series = series, animKey = range)
+        }
+        Spacer(Modifier.height(14.dp))
+
+        SurfaceCard(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            padding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+        ) {
+            Text(
+                text = "Paling sering dipesan",
+                color = c.ink,
+                fontFamily = GarpDisplay,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            val top = stats.topMerchants.take(5)
+            if (top.isEmpty()) {
+                Text(
+                    text = "Belum ada data merchant.",
+                    color = c.muted,
+                    fontFamily = GarpDisplay,
+                    fontSize = 12.5.sp,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            } else {
+                top.forEachIndexed { i, m ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "%02d".format(i + 1),
+                            color = c.faint,
+                            fontFamily = GarpMono,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 10.sp,
+                            modifier = Modifier.width(22.dp),
+                        )
+                        Text(
+                            text = m.name,
+                            color = c.slate,
+                            fontFamily = GarpDisplay,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "${m.count}×",
+                            color = c.ink,
+                            fontFamily = GarpMono,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    if (i < top.lastIndex) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(c.borderSoft))
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
-        // Top merchants
-        ShadowBox(
+        SurfaceCard(
             modifier = Modifier.fillMaxWidth(),
-            bg = c.card,
-            border = c.ink,
-            shadow = c.ink,
-            offset = 5.dp,
-            radius = 8.dp,
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 14.dp),
-            contentAlignment = Alignment.TopStart,
+            shape = RoundedCornerShape(20.dp),
+            padding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
         ) {
-            Column(Modifier.fillMaxWidth()) {
-                Text(
-                    text = "Paling sering dipesan",
-                    color = c.ink,
-                    fontFamily = GarpDisplay,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    letterSpacing = (-0.3).sp,
-                )
-                Spacer(Modifier.height(8.dp))
-                val top = stats.topMerchants.take(5)
-                if (top.isEmpty()) {
-                    Text(
-                        text = "Belum ada data merchant.",
-                        color = c.ink3,
-                        fontFamily = GarpDisplay,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    )
-                } else {
-                    top.forEachIndexed { i, m ->
+            Text(
+                text = "Distribusi status",
+                color = c.ink,
+                fontFamily = GarpDisplay,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+            )
+            Spacer(Modifier.height(12.dp))
+            val bd = stats.statusBreakdown
+            val rows = listOf(
+                Triple("ontheway", "Melaju", c.green),
+                Triple("allocated", "Ke resto", c.orange),
+                Triple("prepare", "Disiapkan", c.blue),
+                Triple("completed", "Selesai", c.slate),
+                Triple("cancelled", "Batal", c.coral),
+                Triple("expired", "Kedaluwarsa", c.faint),
+            )
+            val totalAll = (stats.total).coerceAtLeast(1)
+            val segments = rows.filter { (bd[it.first] ?: 0) > 0 }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(c.track),
+            ) {
+                if (segments.isNotEmpty()) {
+                    segments.forEach { seg ->
+                        val count = bd[seg.first] ?: 0
+                        Box(
+                            Modifier
+                                .weight((count.toFloat() / totalAll).coerceAtLeast(0.0001f))
+                                .fillMaxHeight()
+                                .background(seg.third),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            rows.chunked(2).forEachIndexed { rowIdx, pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = if (rowIdx < 2) 8.dp else 0.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    pair.forEach { (key, label, color) ->
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
+                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            Box(Modifier.size(8.dp).background(color, CircleShape))
+                            Spacer(Modifier.width(6.dp))
                             Text(
-                                text = "%02d".format(i + 1),
-                                color = c.ink3,
-                                fontFamily = GarpMono,
-                                fontSize = 9.sp,
-                                modifier = Modifier.width(22.dp),
-                            )
-                            Text(
-                                text = m.name,
-                                color = c.ink,
+                                text = label,
+                                color = c.muted,
                                 fontFamily = GarpDisplay,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                fontSize = 11.5.sp,
                                 modifier = Modifier.weight(1f),
+                                maxLines = 1,
                             )
-                            DottedLeader(Modifier.width(24.dp).padding(horizontal = 5.dp))
                             Text(
-                                text = "${m.count}×",
+                                text = (bd[key] ?: 0).toString(),
                                 color = c.ink,
                                 fontFamily = GarpMono,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.SemiBold,
                                 fontSize = 11.sp,
                             )
                         }
-                        if (i < top.lastIndex) DashedLine(color = c.line, strokeWidth = 1.dp)
                     }
-                }
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-
-        // Status distribution
-        ShadowBox(
-            modifier = Modifier.fillMaxWidth(),
-            bg = c.card,
-            border = c.ink,
-            shadow = c.ink,
-            offset = 5.dp,
-            radius = 8.dp,
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp),
-            contentAlignment = Alignment.TopStart,
-        ) {
-            Column(Modifier.fillMaxWidth()) {
-                Text(
-                    text = "Distribusi status",
-                    color = c.ink,
-                    fontFamily = GarpDisplay,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    letterSpacing = (-0.3).sp,
-                )
-                Spacer(Modifier.height(12.dp))
-                val bd = stats.statusBreakdown
-                val rows = listOf(
-                    Triple("ontheway", "Melaju", c.green),
-                    Triple("allocated", "Ke resto", c.blue),
-                    Triple("prepare", "Disiapkan", c.amber),
-                    Triple("completed", "Selesai", c.ink3),
-                    Triple("cancelled", "Batal", c.red),
-                    Triple("expired", "Kedaluwarsa", c.line2),
-                )
-                val totalAll = (stats.total).coerceAtLeast(1)
-                val segments = rows.filter { (bd[it.first] ?: 0) > 0 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(10.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(c.paper2)
-                        .border(1.5.dp, c.ink, RoundedCornerShape(3.dp)),
-                ) {
-                    if (segments.isEmpty()) {
-                        Box(Modifier.fillMaxSize().background(c.paper2))
-                    } else {
-                        segments.forEachIndexed { i, seg ->
-                            val count = bd[seg.first] ?: 0
-                            Box(
-                                Modifier
-                                    .weight((count.toFloat() / totalAll).coerceAtLeast(0.0001f))
-                                    .fillMaxHeight()
-                                    .background(seg.third),
-                            )
-                            if (i < segments.lastIndex) {
-                                Box(Modifier.width(1.dp).fillMaxHeight().background(c.ink))
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                rows.chunked(2).forEach { pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        pair.forEach { (key, label, color) ->
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(
-                                    Modifier
-                                        .size(9.dp)
-                                        .background(color, RoundedCornerShape(2.dp))
-                                        .border(1.dp, c.ink, RoundedCornerShape(2.dp)),
-                                )
-                                Spacer(Modifier.width(7.dp))
-                                Text(
-                                    text = label,
-                                    color = c.ink2,
-                                    fontFamily = GarpDisplay,
-                                    fontSize = 11.5.sp,
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 1,
-                                )
-                                Text(
-                                    text = (bd[key] ?: 0).toString(),
-                                    color = c.ink,
-                                    fontFamily = GarpMono,
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 10.5.sp,
-                                )
-                            }
-                        }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
-                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun SummaryRow(label: String, value: String, last: Boolean = false) {
+    val c = LocalGarpColors.current
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(label, color = c.muted, fontFamily = GarpDisplay, fontSize = 13.sp)
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = value,
+                color = c.ink,
+                fontFamily = GarpDisplay,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.5.sp,
+                maxLines = 1,
+            )
+        }
+        if (!last) Box(Modifier.fillMaxWidth().height(1.dp).background(c.borderSoft))
     }
 }
 
@@ -900,9 +762,8 @@ private fun DailyBarChart(series: List<DayPoint>, animKey: Int, modifier: Modifi
             progress = value
         }
     }
-    val gridColor = c.line2.copy(alpha = 0.45f)
+    val gridColor = c.borderSoft
     val green = c.green
-    val ink = c.ink
 
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().height(210.dp)) {
@@ -911,11 +772,11 @@ private fun DailyBarChart(series: List<DayPoint>, animKey: Int, modifier: Modifi
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.End,
             ) {
-                Text(maxVal.toString(), color = c.ink3, fontFamily = GarpMono, fontSize = 9.5.sp)
-                Text(mid.toString(), color = c.ink3, fontFamily = GarpMono, fontSize = 9.5.sp)
-                Text("0", color = c.ink3, fontFamily = GarpMono, fontSize = 9.5.sp)
+                Text(maxVal.toString(), color = c.muted, fontFamily = GarpMono, fontSize = 9.5.sp)
+                Text(mid.toString(), color = c.muted, fontFamily = GarpMono, fontSize = 9.5.sp)
+                Text("0", color = c.muted, fontFamily = GarpMono, fontSize = 9.5.sp)
             }
-            Spacer(Modifier.width(7.dp))
+            Spacer(Modifier.width(8.dp))
             Canvas(Modifier.weight(1f).fillMaxHeight()) {
                 val w = size.width
                 val h = size.height
@@ -929,8 +790,8 @@ private fun DailyBarChart(series: List<DayPoint>, animKey: Int, modifier: Modifi
                 val baseY = h - inset
                 val chartH = h - inset * 2f
                 val slot = w / n
-                val barW = (slot * 0.62f).coerceIn(1.8.dp.toPx(), 20.dp.toPx())
-                val radius = 2.dp.toPx()
+                val barW = (slot * 0.62f).coerceIn(2.dp.toPx(), 22.dp.toPx())
+                val radius = 5.dp.toPx()
                 for (i in 0 until n) {
                     val count = series[i].count
                     if (count <= 0) continue
@@ -944,13 +805,6 @@ private fun DailyBarChart(series: List<DayPoint>, animKey: Int, modifier: Modifi
                         topLeft = Offset(left, top),
                         size = Size(barW, bh),
                         cornerRadius = CornerRadius(radius, radius),
-                    )
-                    drawRoundRect(
-                        color = ink,
-                        topLeft = Offset(left, top),
-                        size = Size(barW, bh),
-                        cornerRadius = CornerRadius(radius, radius),
-                        style = Stroke(width = 1.5.dp.toPx()),
                     )
                 }
             }
@@ -970,13 +824,13 @@ private fun DailyBarChart(series: List<DayPoint>, animKey: Int, modifier: Modifi
             out.distinct()
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 29.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 30.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             indices.forEach { idx ->
                 Text(
                     text = series.getOrNull(idx)?.label ?: "",
-                    color = c.ink3,
+                    color = c.muted,
                     fontFamily = GarpMono,
                     fontSize = 9.5.sp,
                     maxLines = 1,
@@ -1004,117 +858,122 @@ fun AddScreen(store: GarpStore) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(c.paper)
+            .background(c.bg)
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 24.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 24.dp),
     ) {
-        ShadowBox(
+        SurfaceCard(
             modifier = Modifier.fillMaxWidth(),
-            bg = c.card,
-            border = c.ink,
-            shadow = c.ink,
-            offset = 4.dp,
-            radius = 8.dp,
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 18.dp),
-            contentAlignment = Alignment.TopStart,
+            shape = RoundedCornerShape(24.dp),
+            padding = PaddingValues(24.dp),
         ) {
-            Column(Modifier.fillMaxWidth()) {
-                KickerRow("Tempel", "04")
-                Spacer(Modifier.height(7.dp))
-                Text(
-                    text = "Tempel link Grab",
-                    color = c.ink,
-                    fontFamily = GarpDisplay,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 27.sp,
-                    lineHeight = 28.sp,
-                    letterSpacing = (-0.9).sp,
-                )
-                Spacer(Modifier.height(14.dp))
-                GarpInput(
-                    value = draft,
-                    onValueChange = {
-                        draft = it
-                        if (store.addFeedback != null) store.clearAddFeedback()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = "Contoh: Lacak pesanan saya dari Warung Soto Ambyar. https://app.grab.com/s/6fErEvQn",
-                    minHeight = 104.dp,
-                    mono = true,
-                    fontSize = 11.5.sp,
-                )
-                if (urls.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        urls.take(3).forEach { url ->
-                            Row(
-                                modifier = Modifier
-                                    .background(c.greenSoft, RoundedCornerShape(3.dp))
-                                    .border(1.5.dp, c.green, RoundedCornerShape(3.dp))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "✓ ${url.removePrefix("https://")}",
-                                    color = c.green,
-                                    fontFamily = GarpMono,
-                                    fontSize = 9.5.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+            Text(
+                text = "Tempel link Grab",
+                color = c.ink,
+                fontFamily = GarpDisplay,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 24.sp,
+                letterSpacing = (-0.5).sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Satu atau beberapa link sekaligus — tempel share text dari Grab juga bisa.",
+                color = c.muted,
+                fontFamily = GarpDisplay,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+            )
+            Spacer(Modifier.height(16.dp))
+            GarpInput(
+                value = draft,
+                onValueChange = {
+                    draft = it
+                    if (store.addFeedback != null) store.clearAddFeedback()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = "Contoh: Lacak pesanan saya dari Dunia Sop Soetomo. https://app.grab.com/s/...",
+                minHeight = 120.dp,
+                mono = false,
+                fontSize = 13.5.sp,
+            )
+            if (urls.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    urls.take(3).forEach { url ->
+                        Box(
+                            modifier = Modifier
+                                .background(c.greenTint, RoundedCornerShape(999.dp))
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = "✓ ${url.removePrefix("https://")}",
+                                color = c.greenDark,
+                                fontFamily = GarpMono,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 10.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
-                Spacer(Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    GarpButton(
-                        text = if (store.addBusy) "Menghubungkan…" else "Pantau",
-                        onClick = { store.addOrderFromText(draft) },
-                        enabled = draft.isNotBlank() && !store.addBusy,
-                        trailing = if (store.addBusy) null else "→",
-                    )
-                    GarpButton(
-                        text = "Tempel clipboard",
-                        onClick = {
-                            val text = runCatching { clipboard.getText()?.text }.getOrNull()
-                            if (!text.isNullOrBlank()) {
-                                draft = text
-                                if (store.addFeedback != null) store.clearAddFeedback()
-                            } else {
-                                store.showToast("Izinkan akses clipboard atau tempel manual", error = true)
-                            }
-                        },
-                        primary = false,
-                    )
-                }
-                store.addFeedback?.let { fb ->
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = fb,
-                        color = if (store.addFeedbackError) c.red else c.green,
-                        fontFamily = GarpMono,
-                        fontSize = 10.5.sp,
-                        lineHeight = 15.sp,
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "Isi contoh link dummy",
-                    color = c.ink3,
-                    fontFamily = GarpDisplay,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.sp,
-                    textDecoration = TextDecoration.Underline,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(3.dp))
-                        .clickable {
-                            draft = "Lacak pesanan saya dari Warung Soto Ambyar. https://app.grab.com/s/6fErEvQn"
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                GarpButton(
+                    text = if (store.addBusy) "Menghubungkan…" else "Pantau",
+                    onClick = { store.addOrderFromText(draft) },
+                    modifier = Modifier.weight(1f),
+                    enabled = draft.isNotBlank() && !store.addBusy,
+                )
+                GarpButton(
+                    text = "Tempel clipboard",
+                    onClick = {
+                        val text = runCatching { clipboard.getText()?.text }.getOrNull()
+                        if (!text.isNullOrBlank()) {
+                            draft = text
                             if (store.addFeedback != null) store.clearAddFeedback()
+                        } else {
+                            store.showToast("Izinkan akses clipboard atau tempel manual", error = true)
                         }
-                        .padding(vertical = 4.dp),
+                    },
+                    primary = false,
                 )
             }
+            store.addFeedback?.let { fb ->
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(if (store.addFeedbackError) c.coralTint else c.greenTint, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        text = fb,
+                        color = if (store.addFeedbackError) c.coralInk else c.greenDark,
+                        fontFamily = GarpDisplay,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = "Isi contoh link dummy",
+                color = c.muted,
+                fontFamily = GarpDisplay,
+                fontSize = 12.sp,
+                textDecoration = TextDecoration.Underline,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable {
+                        draft = "Lacak pesanan saya dari Warung Soto Ambyar. https://app.grab.com/s/6fErEvQn"
+                        if (store.addFeedback != null) store.clearAddFeedback()
+                    }
+                    .padding(vertical = 4.dp),
+            )
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -1146,15 +1005,15 @@ fun DetailSheet(store: GarpStore) {
     ModalBottomSheet(
         onDismissRequest = { store.drawerOrderId = null },
         sheetState = sheetState,
-        containerColor = c.card,
+        containerColor = c.surface,
         contentColor = c.ink,
-        shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         dragHandle = {
             Box(
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.width(44.dp).height(4.dp).background(c.ink.copy(alpha = 0.32f), RoundedCornerShape(2.dp)))
+                Box(Modifier.width(40.dp).height(4.dp).background(if (c.dark) Color(0xFF3A434E) else Color(0xFFD5DAE1), RoundedCornerShape(999.dp)))
             }
         },
     ) {
@@ -1167,41 +1026,36 @@ fun DetailSheet(store: GarpStore) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = (order.bookingCode ?: order.id).uppercase(),
-                        color = c.ink3,
+                        text = order.bookingCode ?: order.id,
+                        color = c.muted,
                         fontFamily = GarpMono,
-                        fontSize = 9.sp,
-                        letterSpacing = 1.2.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 10.5.sp,
                         maxLines = 1,
                     )
-                    Spacer(Modifier.height(5.dp))
+                    Spacer(Modifier.height(3.dp))
                     Text(
                         text = order.merchant ?: "Detail Tiket",
                         color = c.ink,
                         fontFamily = GarpDisplay,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 22.sp,
-                        lineHeight = 24.sp,
-                        letterSpacing = (-0.6).sp,
+                        fontSize = 18.sp,
+                        lineHeight = 23.sp,
+                        letterSpacing = (-0.3).sp,
                     )
                 }
                 Spacer(Modifier.width(10.dp))
-                ShadowBox(
-                    modifier = Modifier.size(34.dp),
-                    bg = c.card,
-                    border = c.ink,
-                    shadow = c.ink,
-                    offset = 2.dp,
-                    radius = 5.dp,
-                    contentPadding = PaddingValues(0.dp),
+                RoundIconButton(
+                    icon = Icons.Filled.Close,
+                    contentDescription = "Tutup detail",
                     onClick = closeSheet,
-                ) {
-                    Icon(Icons.Filled.Close, contentDescription = "Tutup detail", tint = c.ink, modifier = Modifier.size(16.dp))
-                }
+                    size = 36.dp,
+                    iconSize = 17.dp,
+                )
             }
-            Spacer(Modifier.height(12.dp))
-            DashedLine(color = c.line2)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+            Spacer(Modifier.height(6.dp))
 
             Column(
                 modifier = Modifier
@@ -1211,16 +1065,20 @@ fun DetailSheet(store: GarpStore) {
             ) {
                 DetailSectionTitle("Status")
                 DetailKvRow("Keadaan") {
-                    OrderStatusPill(order.status, statusLabel(order.status))
+                    StatusPill(order.status)
                 }
                 order.statusMessage?.takeIf { it.isNotBlank() }?.let { msg ->
                     DetailKvRow("Pesan", value = msg)
                 }
-                DetailKvRow("Estimasi tiba", value = if (tick >= 0) GarpFormat.fmtEtaFor(order) else GarpFormat.fmtEtaFor(order), mono = true)
+                DetailKvRow(
+                    "Estimasi tiba",
+                    value = if (tick >= 0) GarpFormat.fmtEtaFor(order) else GarpFormat.fmtEtaFor(order),
+                    mono = true,
+                )
                 if (order.multiStop) {
-                    DetailKvRow("Pengantaran", value = "Double order (multi-stop)", valueColor = c.amber)
+                    DetailKvRow("Pengantaran", value = "Double order (multi-stop)", valueColor = c.orangeInk)
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
 
                 DetailSectionTitle("Driver & Kendaraan")
                 DetailKvRow(
@@ -1230,7 +1088,7 @@ fun DetailSheet(store: GarpStore) {
                 DetailKvRow("Kendaraan", value = order.driverVehicle ?: "—")
                 DetailKvRow("Plat nomor", value = order.driverPlate ?: "—", mono = true)
                 DetailKvRow("Tujuan", value = order.destText ?: "—")
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
 
                 DetailSectionTitle("Waktu (WIB)")
                 DetailKvRow("Masuk", value = GarpFormat.wibDateTime(order.createdAt), mono = true)
@@ -1238,56 +1096,44 @@ fun DetailSheet(store: GarpStore) {
                 order.completeTime?.let { ct ->
                     DetailKvRow("Selesai", value = GarpFormat.wibDateTime(ct), mono = true)
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
 
                 DetailSectionTitle("Log Aktivitas")
                 if (order.events.isEmpty()) {
                     Text(
                         text = "Belum ada riwayat kejadian.",
-                        color = c.ink3,
+                        color = c.muted,
                         fontFamily = GarpDisplay,
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
                         modifier = Modifier.padding(vertical = 4.dp),
                     )
                 } else {
-                    Box(Modifier.fillMaxWidth()) {
-                        Canvas(Modifier.matchParentSize()) {
-                            val x = 3.5.dp.toPx()
-                            drawLine(
-                                color = c.line2,
-                                start = Offset(x, 6.dp.toPx()),
-                                end = Offset(x, (size.height - 6.dp.toPx()).coerceAtLeast(0f)),
-                                strokeWidth = 1.5.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()), 0f),
-                            )
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            order.events.forEach { ev ->
-                                Row(Modifier.fillMaxWidth()) {
-                                    Box(
-                                        Modifier
-                                            .padding(top = 3.dp)
-                                            .size(8.dp)
-                                            .background(c.green, RoundedCornerShape(2.dp))
-                                            .border(1.5.dp, c.ink, RoundedCornerShape(2.dp)),
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        order.events.forEach { ev ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                                Box(
+                                    Modifier
+                                        .padding(top = 4.dp)
+                                        .size(8.dp)
+                                        .background(c.green, CircleShape),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = GarpFormat.wibTime(ev.ts),
+                                        color = c.faint,
+                                        fontFamily = GarpMono,
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 10.sp,
                                     )
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            text = GarpFormat.wibTime(ev.ts),
-                                            color = c.ink3,
-                                            fontFamily = GarpMono,
-                                            fontSize = 9.5.sp,
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            text = ev.text,
-                                            color = c.ink2,
-                                            fontFamily = GarpDisplay,
-                                            fontSize = 12.sp,
-                                            lineHeight = 17.sp,
-                                        )
-                                    }
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = ev.text,
+                                        color = c.slate,
+                                        fontFamily = GarpDisplay,
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 18.sp,
+                                    )
                                 }
                             }
                         }
@@ -1297,15 +1143,15 @@ fun DetailSheet(store: GarpStore) {
             }
 
             Spacer(Modifier.height(12.dp))
-            Box(Modifier.fillMaxWidth().height(1.5.dp).background(c.ink))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                SubtleButton("Hapus", { store.askDelete(order) }, color = c.red)
+                GarpButton("Hapus", { store.askDelete(order) }, ghost = true, small = true)
                 Spacer(Modifier.weight(1f))
                 val grabLink = order.link
                 if (!grabLink.isNullOrBlank()) {
                     GarpButton("Buka Grab", { openExternalUrl(context, grabLink) }, primary = false, small = true)
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(8.dp))
                 }
                 if (order.isActive) {
                     GarpButton(
@@ -1327,12 +1173,12 @@ fun DetailSheet(store: GarpStore) {
 private fun DetailSectionTitle(text: String) {
     val c = LocalGarpColors.current
     Text(
-        text = text.uppercase(),
-        color = c.ink3,
-        fontFamily = GarpMono,
-        fontSize = 9.sp,
-        letterSpacing = 1.3.sp,
-        modifier = Modifier.padding(bottom = 6.dp),
+        text = text,
+        color = c.faint,
+        fontFamily = GarpDisplay,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 11.sp,
+        modifier = Modifier.padding(bottom = 4.dp),
     )
 }
 
@@ -1345,30 +1191,33 @@ private fun DetailKvRow(
     content: (@Composable () -> Unit)? = null,
 ) {
     val c = LocalGarpColors.current
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Text(
-            text = label,
-            color = c.ink2,
-            fontFamily = GarpDisplay,
-            fontSize = 12.5.sp,
-        )
-        DottedLeader(Modifier.weight(1f).padding(horizontal = 8.dp).padding(top = 8.dp))
-        if (content != null) {
-            content()
-        } else {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
             Text(
-                text = value ?: "—",
-                color = valueColor ?: c.ink,
-                fontFamily = if (mono) GarpMono else GarpDisplay,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.5.sp,
-                lineHeight = 17.sp,
-                textAlign = TextAlign.End,
-                modifier = Modifier.widthIn(max = 210.dp),
+                text = label,
+                color = c.muted,
+                fontFamily = GarpDisplay,
+                fontSize = 13.sp,
             )
+            Spacer(Modifier.weight(1f))
+            if (content != null) {
+                content()
+            } else {
+                Text(
+                    text = value ?: "—",
+                    color = valueColor ?: c.ink,
+                    fontFamily = if (mono) GarpMono else GarpDisplay,
+                    fontWeight = if (mono) FontWeight.Medium else FontWeight.Medium,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.widthIn(max = 220.dp),
+                )
+            }
         }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.borderSoft))
     }
 }

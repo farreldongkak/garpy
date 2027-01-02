@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 
 @Composable
 fun GarpApp(store: GarpStore, sharedText: String?, onSharedConsumed: () -> Unit) {
@@ -21,29 +22,22 @@ fun GarpApp(store: GarpStore, sharedText: String?, onSharedConsumed: () -> Unit)
     CompositionLocalProvider(LocalGarpColors provides colors) {
         MaterialTheme(colorScheme = garpMaterialScheme(colors)) {
             val c = LocalGarpColors.current
-            Box(Modifier.fillMaxSize().background(c.paper)) {
+            Box(Modifier.fillMaxSize().background(c.bg)) {
                 if (store.serverUrl.isBlank()) {
-                    Column(
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .windowInsetsPadding(WindowInsets.safeDrawing),
                     ) {
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
-                            ServerSetupScreen(store)
-                            ToastOverlay(store)
-                        }
+                        ServerSetupScreen(store)
+                        ToastOverlay(store, bottomPadding = 20.dp)
                     }
                 } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .windowInsetsPadding(WindowInsets.safeDrawing),
-                    ) {
-                        GarpTopBar(store)
+                    Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             MapScreen(store)
                             if (store.page != GarpPage.MAP) {
-                                Box(Modifier.fillMaxSize().background(c.paper)) {
+                                Box(Modifier.fillMaxSize().background(c.bg)) {
                                     when (store.page) {
                                         GarpPage.ORDERS -> OrdersScreen(store)
                                         GarpPage.ANALYTICS -> AnalyticsScreen(store)
@@ -52,9 +46,11 @@ fun GarpApp(store: GarpStore, sharedText: String?, onSharedConsumed: () -> Unit)
                                     }
                                 }
                             }
-                            ToastOverlay(store)
+                            ToastOverlay(store, bottomPadding = if (store.page == GarpPage.MAP) 20.dp else 86.dp)
                         }
-                        GarpBottomBar(store)
+                        if (store.page != GarpPage.MAP) {
+                            GarpBottomBar(store)
+                        }
                     }
                     SettingsDialog(store)
                 }

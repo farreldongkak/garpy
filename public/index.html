@@ -5,12 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>GARP — Live GrabFood Order Tracker</title>
   <meta name="description" content="Pantau pengantaran GrabFood secara realtime di satu peta — mendukung multi-order aktif, rute jalan aktual, dan analitik pesanan.">
-  <meta name="theme-color" content="#F3EDE0">
+  <meta name="theme-color" content="#FFFFFF">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/fonts/dm-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <!-- MapLibre + Chart.js are served locally (public/vendor) so a cold/offline WebView
-       never blanks out waiting on unpkg/jsdelivr, and no CDN can be blocked at runtime. -->
+  <link rel="preload" href="/fonts/inter-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/inter-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/jbmono-600.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/vendor/maplibre-gl.css">
   <link rel="stylesheet" href="/styles.css">
   <script>
@@ -21,14 +20,11 @@
         var theme = saved === 'dark' || saved === 'light' ? saved : (prefersDark ? 'dark' : 'light');
         document.documentElement.setAttribute('data-theme', theme);
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', theme === 'dark' ? '#15120E' : '#F3EDE0');
+        if (meta) meta.setAttribute('content', theme === 'dark' ? '#101418' : '#FFFFFF');
       } catch (e) {}
     })();
   </script>
   <script>
-    // Boot guard: any uncaught error or failed asset now paints a readable message.
-    // Without this, a single throw in a dependency left the WebView on a blank
-    // white page with no clue what happened.
     (function () {
       var shown = false;
       function showBootError(detail) {
@@ -41,15 +37,15 @@
           box.setAttribute('style', [
             'position:fixed', 'inset:0', 'z-index:99999',
             'display:flex', 'align-items:center', 'justify-content:center',
-            'padding:22px', 'background:#0d1117', 'color:#f0f6fc',
+            'padding:22px', 'background:#101418', 'color:#f0f6fc',
             'font:14px/1.5 -apple-system,Segoe UI,sans-serif', 'text-align:center'
           ].join(';'));
           box.innerHTML =
             '<div style="max-width:340px">' +
             '<div style="font-weight:700;font-size:16px;margin-bottom:8px">GARP gagal dimuat</div>' +
             '<div id="boot-error-msg" style="opacity:.75;margin-bottom:16px;word-break:break-word"></div>' +
-            '<button id="boot-error-retry" style="padding:9px 18px;border-radius:8px;border:0;' +
-            'background:#10b981;color:#042216;font-weight:600;font-size:14px">Muat ulang</button>' +
+            '<button id="boot-error-retry" style="padding:9px 18px;border-radius:10px;border:0;' +
+            'background:#00B14F;color:#fff;font-weight:700;font-size:14px">Muat ulang</button>' +
             '<div style="opacity:.45;font-size:11px;margin-top:14px">' +
             'Server: ' + location.host + '</div></div>';
           document.body.appendChild(box);
@@ -71,7 +67,6 @@
         var r = e && e.reason;
         showBootError('Promise ditolak: ' + ((r && r.message) || r || 'tidak diketahui'));
       });
-      // Last line of defence: if app.js never booted, say so instead of staying white.
       window.addEventListener('load', function () {
         setTimeout(function () {
           var shell = document.querySelector('.app-shell');
@@ -84,200 +79,197 @@
   </script>
 </head>
 <body class="page-is-map">
-  <div class="app-shell">
-    <!-- ============ MASTHEAD: dispatch board header ============ -->
-    <header class="masthead">
-      <div class="masthead-left">
-        <button class="brand" id="btn-brand" type="button" aria-label="GARP Beranda">
-          <span class="brand-stamp" aria-hidden="true">G</span>
-          <span class="brand-text">
-            <span class="brand-name">GARP<span class="brand-sup">®</span></span>
-            <span class="brand-sub">LIVE ORDER TRACKER</span>
-          </span>
-        </button>
-        <div class="conn-pill" id="conn-pill" title="Status koneksi realtime SSE">
-          <span class="conn-dot"></span>
-          <span class="conn-label" id="conn-label">MENYAMBUNG</span>
-        </div>
-      </div>
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="m9 4 6 2 6-2v14l-6 2-6-2-6 2V6l6-2Z"/><path d="M9 4v14M15 6v14"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4.5 4.5"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.5 4.5L20 16"/><path d="M20 20v-4h-4"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+    <symbol id="i-scooter" viewBox="0 0 24 24"><circle cx="5.5" cy="16.5" r="3"/><circle cx="18.5" cy="16.5" r="3"/><path d="M8.5 16.5h6.5l2-6.5h-3.5l-1.2-3.5H9.5"/><path d="M14.5 10h3"/></symbol>
+    <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><circle cx="12" cy="16.5" r="1" fill="currentColor"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19 14.5A8 8 0 0 1 9.5 5 8 8 0 1 0 19 14.5Z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></symbol>
+    <symbol id="i-store" viewBox="0 0 24 24"><path d="M4 10 5.5 5h13L20 10"/><path d="M5 10v9h14v-9"/><path d="M4 10c0 1.5 1.2 2.5 2.7 2.5S9.3 11.5 9.3 10c0 1.5 1.2 2.5 2.7 2.5s2.7-1 2.7-2.5c0 1.5 1.2 2.5 2.6 2.5S20 11.5 20 10"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11.5 12 4l8 7.5"/><path d="M6 10.5V20h12v-9.5"/><path d="M10 20v-5h4v5"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9 6.6 19.8l1.1-6.1L3.2 9.4l6.1-.8L12 3Z"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  </svg>
 
-      <nav class="topnav" aria-label="Navigasi utama">
-        <button class="nav-tab active" data-page="map" type="button">
-          <span class="nav-idx">01</span><span>Peta</span>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Navigasi utama">
+      <button class="brand" id="btn-brand" type="button" aria-label="GARP Beranda">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-name">GARP</span>
+        <span class="conn-dot" id="conn-dot" title="Status koneksi"></span>
+      </button>
+
+      <nav class="sidenav" aria-label="Menu">
+        <button class="nav-tab" data-page="map" type="button">
+          <svg class="ic"><use href="#i-map"/></svg><span>Peta</span>
           <span class="nav-badge hidden" id="nav-active-badge">0</span>
         </button>
         <button class="nav-tab" data-page="orders" type="button">
-          <span class="nav-idx">02</span><span>Pesanan</span>
+          <svg class="ic"><use href="#i-list"/></svg><span>Pesanan</span>
         </button>
         <button class="nav-tab" data-page="analytics" type="button">
-          <span class="nav-idx">03</span><span>Rapor</span>
+          <svg class="ic"><use href="#i-chart"/></svg><span>Rapor</span>
         </button>
         <button class="nav-tab" data-page="add" type="button">
-          <span class="nav-idx">04</span><span>Tempel</span>
+          <svg class="ic"><use href="#i-plus"/></svg><span>Tempel</span>
         </button>
       </nav>
 
-      <div class="masthead-right">
-        <div class="clock" title="Waktu Indonesia Barat">
-          <span class="clock-time" data-clock>--:--:--</span>
-          <span class="clock-zone">WIB</span>
-        </div>
-        <button class="btn-icon hidden" id="btn-top-android-settings" type="button" aria-label="Pengaturan server" title="Ubah URL server">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+      <div class="sidebar-foot">
+        <button class="nav-tab side-btn" id="btn-theme" type="button" aria-label="Ganti tema terang/gelap">
+          <svg class="ic ic-sun"><use href="#i-sun"/></svg>
+          <svg class="ic ic-moon"><use href="#i-moon"/></svg>
+          <span class="theme-label">Tema</span>
         </button>
-        <button class="btn-icon" id="btn-theme" type="button" aria-label="Ganti tema terang/gelap" title="Ganti tema Light / Dark">
-          <svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-          <svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
-        </button>
-        <button class="btn-primary btn-quick-add" id="btn-quick-add" type="button">
-          <span class="plus" aria-hidden="true">+</span><span>Pantau</span>
+        <button class="nav-tab side-btn hidden" id="btn-top-android-settings" type="button">
+          <svg class="ic"><use href="#i-gear"/></svg><span>Server</span>
         </button>
       </div>
-    </header>
+    </aside>
 
-    <!-- ============ MAIN WORKSPACE ============ -->
-    <main class="main-area">
-      <!-- ============ PAGE 1: LIVE MAP ============ -->
-      <section class="page active" id="page-map" aria-label="Peta pengantaran aktif">
-        <div class="map-stage">
-          <div id="bigmap" class="map-canvas"></div>
+    <div class="main-wrap">
+      <main class="main-area">
+        <!-- ============ PAGE 1: PETA ============ -->
+        <section class="page active" id="page-map" aria-label="Peta pengantaran aktif">
+          <div class="map-stage">
+            <div id="bigmap" class="map-canvas"></div>
 
-          <div class="map-toolbar" id="map-toolbar">
-            <div class="switcher-scroll" id="active-switcher" role="tablist" aria-label="Daftar order aktif"></div>
-            <div class="toolbar-actions" id="toolbar-actions">
-              <button class="fab-pill hidden" id="btn-fit-all" type="button" title="Tampilkan semua order aktif" aria-label="Lihat semua order aktif">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
-                <span class="fab-label">Lihat semua</span>
+            <div class="map-top-left">
+              <button class="round-btn mobile-only" id="btn-map-orders" type="button" aria-label="Buka daftar pesanan">
+                <svg class="ic"><use href="#i-list"/></svg>
               </button>
-              <button class="fab-circle mobile-only" id="btn-map-theme" type="button" aria-label="Ganti tema Light / Dark" title="Ganti tema Light / Dark">
-                <svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-                <svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+            </div>
+
+            <div class="map-top-right">
+              <button class="pill-btn hidden" id="btn-fit-all" type="button">
+                <svg class="ic"><use href="#i-expand"/></svg><span>Lihat semua</span>
               </button>
-              <button class="fab-circle hidden" id="btn-map-android-settings" type="button" aria-label="Pengaturan server" title="Ubah URL server">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+              <button class="pill-btn desktop-only" id="btn-quick-add" type="button">
+                <svg class="ic"><use href="#i-plus"/></svg><span>Tempel link</span>
               </button>
+              <button class="round-btn mobile-only" id="btn-map-refresh" type="button" aria-label="Refresh order">
+                <svg class="ic"><use href="#i-refresh"/></svg>
+              </button>
+              <button class="round-btn mobile-only" id="btn-map-theme" type="button" aria-label="Ganti tema terang/gelap">
+                <svg class="ic ic-sun"><use href="#i-sun"/></svg>
+                <svg class="ic ic-moon"><use href="#i-moon"/></svg>
+              </button>
+              <button class="round-btn hidden" id="btn-map-android-settings" type="button" aria-label="Pengaturan server">
+                <svg class="ic"><use href="#i-gear"/></svg>
+              </button>
+            </div>
+
+            <aside class="ticket-card hidden" id="inspector-card" aria-label="Detail pesanan terpilih">
+              <div class="ic-handle-wrap" id="ic-handle" aria-hidden="true"><span class="ic-handle"></span></div>
+
+              <div class="tc-top">
+                <span class="status-pill" id="ic-badge">—</span>
+                <div class="tc-pager hidden" id="ic-pager-wrap">
+                  <button class="pager-arrow" id="ic-prev" type="button" aria-label="Order sebelumnya">
+                    <svg class="ic"><use href="#i-left"/></svg>
+                  </button>
+                  <span id="ic-pager">1 dari 1</span>
+                  <button class="pager-arrow" id="ic-next" type="button" aria-label="Order berikutnya">
+                    <svg class="ic"><use href="#i-right"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              <h2 class="tc-headline" id="ic-headline">—</h2>
+              <div class="tc-eta-line" id="ic-eta-line"><span id="ic-eta-sub"></span><b class="mono" id="ic-eta" data-eta-id="">—</b></div>
+              <div class="tc-segs" id="ic-segs" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+
+              <div class="tc-body" id="ic-body">
+                <div class="tc-merchant">
+                  <span class="m-tile">
+                    <svg class="ic"><use href="#i-store"/></svg>
+                  </span>
+                  <div class="tc-merchant-info">
+                    <div class="m-name" id="ic-merchant">—</div>
+                    <div class="m-code mono" id="ic-code">—</div>
+                  </div>
+                </div>
+
+                <div class="tc-double hidden" id="ic-caveat">
+                  <svg class="ic"><use href="#i-alert"/></svg>
+                  <span><b>Double order</b> — driver mengantar 2 pesanan. ETA di atas untuk stop berikutnya.</span>
+                </div>
+
+                <div class="tc-divider"></div>
+
+                <div class="tc-driver">
+                  <span class="d-avatar" id="ic-avatar">
+                    <img id="ic-photo" alt="Foto driver" class="hidden">
+                    <svg id="ic-scooter" class="ic"><use href="#i-scooter"/></svg>
+                  </span>
+                  <div class="tc-driver-info">
+                    <div class="d-name" id="ic-driver">—</div>
+                    <div class="d-meta" id="ic-sub">—</div>
+                  </div>
+                  <span class="tc-rating" id="ic-rating"></span>
+                </div>
+
+                <div class="tc-actions">
+                  <a class="btn primary" id="ic-open-grab" href="#" target="_blank" rel="noopener noreferrer">
+                    <svg class="ic"><use href="#i-ext"/></svg><span>Buka di Grab</span>
+                  </a>
+                  <button class="btn icon" id="ic-refresh" type="button" aria-label="Refresh data order">
+                    <svg class="ic"><use href="#i-refresh"/></svg>
+                  </button>
+                </div>
+
+                <div class="tc-links">
+                  <button class="link-btn" id="ic-more" type="button">Detail tiket →</button>
+                </div>
+              </div>
+            </aside>
+
+            <div class="map-empty hidden" id="map-empty">
+              <div class="empty-card">
+                <div class="empty-icon"><svg class="ic"><use href="#i-scooter"/></svg></div>
+                <h2>Belum ada order aktif</h2>
+                <p>Tempel share link GrabFood, nanti posisi driver-nya muncul di peta ini.</p>
+                <button class="btn primary" id="btn-empty-add" type="button">
+                  <svg class="ic"><use href="#i-plus"/></svg><span>Tempel link Grab</span>
+                </button>
+              </div>
             </div>
           </div>
+        </section>
 
-          <!-- Floating order ticket / inspector -->
-          <aside class="inspector-card hidden" id="inspector-card" aria-label="Detail pesanan terpilih">
-            <div class="ic-stripe" id="ic-stripe" aria-hidden="true"></div>
-            <div class="ic-handle-wrap" id="ic-handle" aria-hidden="true">
-              <span class="ic-handle"></span>
-            </div>
-
-            <div class="ic-head" id="ic-head">
-              <div class="ic-avatar" id="ic-avatar">
-                <img id="ic-photo" alt="Foto driver" class="hidden">
-                <span class="ic-scooter" id="ic-scooter" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="17.5" r="2.5"/><circle cx="18.5" cy="17.5" r="2.5"/><path d="M8 17.5h6l2-7h-4l-1.5 3H7"/><path d="M14 7h2.5l1.5 3.5"/></svg>
-                </span>
+        <!-- ============ PAGE 2: PESANAN ============ -->
+        <section class="page" id="page-orders" aria-label="Daftar semua pesanan">
+          <div class="container">
+            <div class="page-head">
+              <div>
+                <h1 class="page-title">Pesanan</h1>
+                <p class="page-sub" id="orders-subtitle">—</p>
               </div>
-
-              <div class="ic-title-wrap">
-                <div class="ic-kicker-row">
-                  <span class="ic-color-dot" id="ic-color-dot"></span>
-                  <span class="ic-code mono" id="ic-code">—</span>
-                </div>
-                <h2 class="ic-merchant" id="ic-merchant">—</h2>
-                <div class="ic-sub" id="ic-sub">—</div>
-              </div>
-
-              <div class="ic-head-right">
-                <div class="ic-eta-stack">
-                  <span class="ic-eta mono" id="ic-eta">—</span>
-                  <span class="status-pill" id="ic-badge">—</span>
-                </div>
-                <button class="ic-collapse-btn" id="ic-toggle" type="button" aria-label="Lipat/buka detail">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>
+              <div class="page-actions">
+                <button class="btn sm" id="btn-export-csv" type="button">Ekspor CSV</button>
+                <button class="btn primary sm desktop-only" id="btn-orders-add" type="button">
+                  <svg class="ic"><use href="#i-plus"/></svg><span>Tempel link</span>
                 </button>
               </div>
             </div>
 
-            <div class="ic-mini-bar">
-              <div class="progress-track">
-                <div class="progress-fill" id="ic-progress"></div>
-              </div>
-              <span class="ic-caveat hidden" id="ic-caveat">Double order · ETA ke stop berikutnya</span>
-            </div>
-
-            <div class="ic-body" id="ic-body">
-              <p class="ic-status-msg hidden" id="ic-status-msg"></p>
-
-              <div class="ic-grid">
-                <div class="ic-cell">
-                  <span class="ic-label">Driver</span>
-                  <span class="ic-val" id="ic-driver">—</span>
-                </div>
-                <div class="ic-cell">
-                  <span class="ic-label">Kendaraan</span>
-                  <span class="ic-val" id="ic-vehicle">—</span>
-                </div>
-                <div class="ic-cell">
-                  <span class="ic-label">Plat nomor</span>
-                  <span class="ic-val mono" id="ic-plate">—</span>
-                </div>
-                <div class="ic-cell">
-                  <span class="ic-label">Masuk (WIB)</span>
-                  <span class="ic-val mono" id="ic-created">—</span>
-                </div>
-                <div class="ic-cell span-2">
-                  <span class="ic-label">Tujuan</span>
-                  <span class="ic-val" id="ic-dest">—</span>
-                </div>
-              </div>
-
-              <div class="ic-actions">
-                <button class="btn-secondary sm" id="ic-refresh" type="button">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 11-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
-                  <span>Refresh</span>
-                </button>
-                <a class="btn-secondary sm" id="ic-open-grab" href="#" target="_blank" rel="noopener noreferrer">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><path d="M15 3h6v6"/><path d="M10 14L21 3"/></svg>
-                  <span>Buka Grab</span>
-                </a>
-                <button class="btn-ghost sm" id="ic-more" type="button">Detail tiket →</button>
-              </div>
-            </div>
-          </aside>
-
-          <!-- Empty State Overlay -->
-          <div class="map-empty hidden" id="map-empty">
-            <div class="empty-card">
-              <div class="empty-kicker">KOSONG</div>
-              <h2>Belum ada tiket<br>di papan.</h2>
-              <p>Tempel share link dari GrabFood, nanti posisi driver-nya nongol di peta ini — live tiap beberapa detik.</p>
-              <div class="empty-actions">
-                <button class="btn-primary" id="btn-empty-add" type="button">Tempel link Grab <span aria-hidden="true">→</span></button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============ PAGE 2: ORDERS LEDGER ============ -->
-      <section class="page" id="page-orders" aria-label="Daftar semua pesanan">
-        <div class="container">
-          <div class="page-header">
-            <div>
-              <div class="kicker">BUKU PESANAN <span class="kicker-slash">/</span> 02</div>
-              <h1 class="page-title">Semua tiket</h1>
-              <p class="page-subtitle" id="orders-subtitle">Semua riwayat pengantaran yang pernah dipantau</p>
-            </div>
-            <div class="page-actions">
-              <button class="btn-secondary desktop-only" id="btn-export-csv" type="button">Ekspor CSV</button>
-              <button class="btn-primary desktop-only" id="btn-orders-add" type="button"><span class="plus" aria-hidden="true">+</span><span>Tempel link</span></button>
-            </div>
-          </div>
-
-          <div class="surface-card orders-card">
-            <div class="filter-toolbar">
+            <div class="orders-toolbar">
               <div class="search-box">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
-                <input type="search" id="order-search" placeholder="Cari merchant, kode, atau driver…" autocomplete="off">
+                <svg class="ic"><use href="#i-search"/></svg>
+                <input type="search" id="order-search" placeholder="Cari merchant, kode, atau driver…" autocomplete="off" aria-label="Cari pesanan">
                 <kbd>/</kbd>
               </div>
-              <div class="filter-pills" id="status-filters" role="tablist">
+              <div class="tabs" id="status-filters" role="tablist" aria-label="Filter status">
                 <button class="pill active" data-filter="all" type="button">Semua</button>
                 <button class="pill" data-filter="active" type="button">Aktif</button>
                 <button class="pill" data-filter="completed" type="button">Selesai</button>
@@ -285,160 +277,144 @@
               </div>
             </div>
 
-            <div class="orders-list-head" aria-hidden="true">
-              <span>#</span>
-              <span>Merchant &amp; kode</span>
-              <span>Status</span>
-              <span>Driver</span>
-              <span>Masuk (WIB)</span>
-              <span class="align-right">Aksi</span>
-            </div>
-
-            <div class="orders-list" id="orders-list" role="list"></div>
-
-            <div class="table-empty hidden" id="orders-empty">
-              <p class="te-kicker">TIDAK KETEMU</p>
-              <p class="te-title">Belum ada tiket yang cocok</p>
-              <p class="te-sub">Ubah filter atau kata kunci, atau tempel share link GrabFood baru.</p>
-            </div>
-
-            <div class="pager hidden" id="orders-pager">
-              <span class="pager-info mono" id="pager-info"></span>
-              <div class="pager-btns" id="pager-btns"></div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============ PAGE 3: ANALYTICS LEDGER ============ -->
-      <section class="page" id="page-analytics" aria-label="Rapor pengantaran">
-        <div class="container">
-          <div class="page-header">
-            <div>
-              <div class="kicker">RAPOR <span class="kicker-slash">/</span> 03</div>
-              <h1 class="page-title">Rapor pengantaran</h1>
-              <p class="page-subtitle">Catatan aktivitas pengantaran (WIB)</p>
-            </div>
-          </div>
-
-          <div class="ledger-grid">
-            <article class="hero-stat">
-              <div class="hero-kicker">HARI INI <span class="hero-dot"></span></div>
-              <div class="hero-date" id="kpi-today-date">—</div>
-              <div class="hero-num" id="kpi-today">0</div>
-              <div class="hero-foot" id="hero-foot">—</div>
-            </article>
-
-            <article class="receipt-card">
-              <div class="receipt-head"><span>RINGKASAN</span><span class="mono">GARP / WIB</span></div>
-              <div class="ledger-row"><span>Sedang aktif</span><i class="leader"></i><b id="kpi-active">0</b></div>
-              <div class="ledger-row"><span>Total pesanan</span><i class="leader"></i><b id="kpi-total">0</b></div>
-              <div class="ledger-row"><span>Selesai</span><i class="leader"></i><b id="kpi-completed">0</b></div>
-              <div class="ledger-row"><span>Batal</span><i class="leader"></i><b id="kpi-cancelled">0</b></div>
-              <div class="ledger-row"><span>Estimasi nilai</span><i class="leader"></i><b id="kpi-value">Rp 0</b></div>
-              <div class="ledger-row"><span>Rata-rata tempuh</span><i class="leader"></i><b id="kpi-avg-eta">—</b></div>
-            </article>
-          </div>
-
-          <div class="analytics-grid">
-            <article class="surface-card chart-card">
-              <div class="card-head">
-                <div>
-                  <h3>Pesanan per hari</h3>
-                  <p class="card-sub" id="daily-note">—</p>
-                </div>
-                <div class="range-pills" id="analytics-range" role="tablist" aria-label="Rentang hari">
-                  <button class="range-pill" data-range="7" type="button">7H</button>
-                  <button class="range-pill active" data-range="30" type="button">30H</button>
-                  <button class="range-pill" data-range="90" type="button">90H</button>
-                </div>
+            <div class="orders-card">
+              <div class="orders-list" id="orders-list" role="list"></div>
+              <div class="table-empty hidden" id="orders-empty">
+                <p class="te-kicker">Tidak ketemu</p>
+                <p class="te-title">Belum ada tiket yang cocok</p>
+                <p class="te-sub">Ubah filter atau kata kunci, atau tempel share link GrabFood baru.</p>
               </div>
-              <div class="chart-wrap">
-                <canvas id="chart-daily"></canvas>
+              <div class="pager hidden" id="orders-pager">
+                <span class="pager-info mono" id="pager-info"></span>
+                <div class="pager-btns" id="pager-btns"></div>
               </div>
-            </article>
+            </div>
+          </div>
+        </section>
 
-            <div class="analytics-side">
-              <article class="surface-card side-card">
-                <div class="card-head">
-                  <h3>Paling sering dipesan</h3>
-                </div>
-                <ol class="rank-list" id="top-merchants">
-                  <li class="rank-empty">Belum ada data merchant.</li>
-                </ol>
+        <!-- ============ PAGE 3: RAPOR ============ -->
+        <section class="page" id="page-analytics" aria-label="Rapor pengantaran">
+          <div class="container">
+            <div class="page-head">
+              <div>
+                <h1 class="page-title">Rapor</h1>
+                <p class="page-sub">Catatan pengantaran · WIB</p>
+              </div>
+            </div>
+
+            <div class="ledger-grid">
+              <article class="hero-stat">
+                <div class="hero-kicker">Hari ini</div>
+                <div class="hero-date" id="kpi-today-date">—</div>
+                <div class="hero-num" id="kpi-today">0</div>
+                <div class="hero-foot" id="hero-foot">—</div>
               </article>
 
-              <article class="surface-card side-card">
-                <div class="card-head">
-                  <h3>Distribusi status</h3>
-                </div>
-                <div class="dist-list" id="status-dist"></div>
+              <article class="summary-card">
+                <div class="summary-row"><span>Sedang aktif</span><b id="kpi-active">0</b></div>
+                <div class="summary-row"><span>Total pesanan</span><b id="kpi-total">0</b></div>
+                <div class="summary-row"><span>Selesai</span><b id="kpi-completed">0</b></div>
+                <div class="summary-row"><span>Batal</span><b id="kpi-cancelled">0</b></div>
+                <div class="summary-row"><span>Estimasi nilai</span><b id="kpi-value">Rp 0</b></div>
+                <div class="summary-row"><span>Rata-rata tempuh</span><b id="kpi-avg-eta">—</b></div>
               </article>
             </div>
-          </div>
-        </div>
-      </section>
 
-      <!-- ============ PAGE 4: ADD LINK ============ -->
-      <section class="page" id="page-add" aria-label="Tempel share link Grab">
-        <div class="container add-container">
-          <div class="surface-card add-card">
-            <div class="kicker">TEMPEL <span class="kicker-slash">/</span> 04</div>
-            <h1 class="add-title">Tempel link Grab</h1>
+            <div class="analytics-grid">
+              <article class="surface-card chart-card">
+                <div class="card-head">
+                  <div>
+                    <h3>Pesanan per hari</h3>
+                    <p class="card-sub" id="daily-note">—</p>
+                  </div>
+                  <div class="range-pills" id="analytics-range" role="tablist" aria-label="Rentang hari">
+                    <button class="range-pill" data-range="7" type="button">7H</button>
+                    <button class="range-pill active" data-range="30" type="button">30H</button>
+                    <button class="range-pill" data-range="90" type="button">90H</button>
+                  </div>
+                </div>
+                <div class="chart-wrap">
+                  <canvas id="chart-daily"></canvas>
+                </div>
+              </article>
 
-            <form id="add-form" novalidate>
-              <textarea
-                id="add-input"
-                rows="3"
-                aria-label="Teks atau tautan Grab"
-                placeholder="Contoh: Lacak pesanan saya dari Warung Soto Ambyar. https://app.grab.com/s/6fErEvQn"
-              ></textarea>
+              <div class="analytics-side">
+                <article class="surface-card side-card">
+                  <div class="card-head"><h3>Paling sering dipesan</h3></div>
+                  <ol class="rank-list" id="top-merchants">
+                    <li class="rank-empty">Belum ada data merchant.</li>
+                  </ol>
+                </article>
 
-              <div class="detected-urls hidden" id="detected-urls"></div>
-
-              <div class="add-actions">
-                <button class="btn-primary lg" id="btn-submit-add" type="submit">
-                  <span id="add-btn-text">Pantau</span><span aria-hidden="true">→</span>
-                </button>
-                <button class="btn-secondary lg" id="btn-add-paste" type="button">Tempel clipboard</button>
+                <article class="surface-card side-card">
+                  <div class="card-head"><h3>Distribusi status</h3></div>
+                  <div class="dist-list" id="status-dist"></div>
+                </article>
               </div>
-
-              <p class="form-feedback hidden" id="add-feedback" role="status"></p>
-              <button class="dummy-link" id="btn-add-dummy" type="button">Isi contoh link dummy</button>
-            </form>
+            </div>
           </div>
-        </div>
-      </section>
-    </main>
+        </section>
 
-    <!-- ============ MOBILE BOTTOM NAV ============ -->
-    <nav class="mobilebar" aria-label="Navigasi mobile">
-      <button class="active" data-page="map" type="button">
-        <span class="mob-idx">01</span><span class="mob-label">Peta</span>
-        <i class="mob-badge hidden" id="mob-active-badge">0</i>
-      </button>
-      <button data-page="orders" type="button">
-        <span class="mob-idx">02</span><span class="mob-label">Pesanan</span>
-      </button>
-      <button data-page="analytics" type="button">
-        <span class="mob-idx">03</span><span class="mob-label">Rapor</span>
-      </button>
-      <button data-page="add" type="button">
-        <span class="mob-idx">04</span><span class="mob-label">Tempel</span>
-      </button>
-    </nav>
+        <!-- ============ PAGE 4: TEMPEL ============ -->
+        <section class="page" id="page-add" aria-label="Tempel share link Grab">
+          <div class="container add-container">
+            <div class="add-card">
+              <h1 class="add-title">Tempel link Grab</h1>
+              <p class="add-sub">Satu atau beberapa link sekaligus — tempel share text dari Grab juga bisa.</p>
+
+              <form id="add-form" novalidate>
+                <textarea
+                  id="add-input"
+                  rows="4"
+                  aria-label="Teks atau tautan Grab"
+                  placeholder="Contoh: Lacak pesanan saya dari Dunia Sop Soetomo. https://app.grab.com/s/..."
+                ></textarea>
+
+                <div class="detected-urls hidden" id="detected-urls"></div>
+
+                <div class="add-actions">
+                  <button class="btn primary lg" id="btn-submit-add" type="submit">
+                    <span id="add-btn-text">Pantau</span>
+                  </button>
+                  <button class="btn lg" id="btn-add-paste" type="button">Tempel clipboard</button>
+                </div>
+
+                <p class="form-feedback hidden" id="add-feedback" role="status"></p>
+                <button class="dummy-link" id="btn-add-dummy" type="button">Isi contoh link dummy</button>
+              </form>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <nav class="mobilebar" aria-label="Navigasi mobile">
+        <button class="active" data-page="map" type="button">
+          <svg class="ic"><use href="#i-map"/></svg><span>Peta</span>
+          <i class="mob-badge hidden" id="mob-active-badge">0</i>
+        </button>
+        <button data-page="orders" type="button">
+          <svg class="ic"><use href="#i-list"/></svg><span>Pesanan</span>
+        </button>
+        <button data-page="analytics" type="button">
+          <svg class="ic"><use href="#i-chart"/></svg><span>Rapor</span>
+        </button>
+        <button data-page="add" type="button">
+          <svg class="ic"><use href="#i-plus"/></svg><span>Tempel</span>
+        </button>
+      </nav>
+    </div>
   </div>
 
   <!-- ============ ORDER DETAIL DRAWER ============ -->
   <div class="drawer-backdrop hidden" id="detail-backdrop">
     <div class="drawer" id="detail-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
       <div class="drawer-head">
-        <div>
+        <div class="drawer-head-text">
           <span class="drawer-kicker mono" id="drawer-code">—</span>
           <h2 id="drawer-title">Detail Tiket</h2>
         </div>
-        <button class="btn-icon" id="drawer-close" type="button" aria-label="Tutup detail">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        <button class="round-btn sm" id="drawer-close" type="button" aria-label="Tutup detail">
+          <svg class="ic"><use href="#i-x"/></svg>
         </button>
       </div>
       <div class="drawer-body" id="drawer-body"></div>
@@ -448,16 +424,14 @@
 
   <!-- ============ CONFIRM DIALOG ============ -->
   <dialog class="confirm-dialog" id="confirm-dialog">
-    <div class="confirm-kicker">KONFIRMASI</div>
     <h3 id="confirm-title">Hapus tiket ini?</h3>
     <p id="confirm-body"></p>
     <div class="confirm-actions">
-      <button class="btn-secondary" id="confirm-cancel" type="button">Batal</button>
-      <button class="btn-danger" id="confirm-ok" type="button">Hapus</button>
+      <button class="btn sm" id="confirm-cancel" type="button">Batal</button>
+      <button class="btn sm danger" id="confirm-ok" type="button">Hapus</button>
     </div>
   </dialog>
 
-  <!-- ============ TOAST STACK ============ -->
   <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
 
   <script src="/vendor/maplibre-gl.js"></script>

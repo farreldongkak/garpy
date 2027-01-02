@@ -10,11 +10,11 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-enum class GarpPage(val label: String, val idx: String) {
-    MAP("Peta", "01"),
-    ORDERS("Pesanan", "02"),
-    ANALYTICS("Rapor", "03"),
-    ADD("Tempel", "04"),
+enum class GarpPage(val label: String) {
+    MAP("Peta"),
+    ORDERS("Pesanan"),
+    ANALYTICS("Rapor"),
+    ADD("Tempel"),
 }
 
 enum class ConnState { CONNECTING, CONNECTED, OFFLINE }
@@ -94,20 +94,22 @@ val ACTIVE_STATUSES = setOf("prepare", "allocated", "ontheway")
 val COMPLETED_STATUSES = setOf("completed", "delivered")
 val CANCELLED_STATUSES = setOf("cancelled", "expired")
 
+val SELECTED_COLOR = "#00B14F"
+
 val ORDER_COLORS = listOf(
-    "#0E7A4E", // Pandan
-    "#2B5EA8", // Ocean
-    "#A86C08", // Kunyit
-    "#0E7C86", // Telaga
-    "#C93F1B", // Sambal
-    "#6B4FA3", // Terong
+    "#2F6FED", // Blue
+    "#F38522", // Orange
+    "#7C3AED", // Violet
+    "#EE6352", // Coral
+    "#0E9AA7", // Teal
 )
 
 fun statusLabel(status: String): String = when (status) {
     "prepare" -> "Disiapkan"
     "allocated" -> "Ke resto"
     "ontheway" -> "Melaju"
-    "completed", "delivered" -> "Tiba"
+    "completed" -> "Selesai"
+    "delivered" -> "Tiba"
     "cancelled" -> "Batal"
     "expired" -> "Kedaluwarsa"
     else -> status
@@ -341,4 +343,6 @@ object GarpFormat {
 
     fun fmtEtaFor(order: GarpOrder): String = fmtEta(etaRemaining(order))
     fun fmtEtaShortFor(order: GarpOrder): String = fmtEtaShort(etaRemaining(order))
+
+    fun arrivalClock(remainingSeconds: Int): String = timeFmt.format(Instant.now().plusSeconds(remainingSeconds.toLong()))
 }

@@ -1,6 +1,6 @@
 /* ==========================================================================
-   GARP v2.1 Frontend — Unified SSE Multi-Order State Engine
-   Alternatif A Mobile Layout · Zero-Leak SSE · Persistent Light/Dark Routes
+   GARP Frontend — "Satu Tiket" map tracking + airy order list
+   Unified SSE Multi-Order State Engine · Zero-Leak SSE · Persistent Light/Dark
    ========================================================================== */
 (() => {
   'use strict';
@@ -10,19 +10,19 @@
     prepare: 'Disiapkan',
     allocated: 'Ke resto',
     ontheway: 'Melaju',
-    completed: 'Tiba',
+    completed: 'Selesai',
     delivered: 'Tiba',
     cancelled: 'Batal',
     expired: 'Kedaluwarsa',
   };
 
+  const SELECTED_COLOR = '#00B14F';
   const ORDER_COLORS = [
-    '#0E7A4E', // Pandan
-    '#2B5EA8', // Ocean
-    '#A86C08', // Kunyit
-    '#0E7C86', // Telaga
-    '#C93F1B', // Sambal
-    '#6B4FA3', // Terong
+    '#2F6FED', // Blue
+    '#F38522', // Orange
+    '#7C3AED', // Violet
+    '#EE6352', // Coral
+    '#0E9AA7', // Teal
   ];
 
   const MAP_STYLES = {
@@ -44,7 +44,7 @@
     sseConnected: false,
     drawerOrderId: null,
     initialBoundsFitted: false,
-    sheetCollapsed: window.innerWidth <= 900,
+    sheetCollapsed: false,
   };
 
   const $ = (sel) => document.querySelector(sel);
@@ -148,6 +148,7 @@
 
   function tickEtas() {
     $$('[data-eta-id]').forEach((el) => {
+      if (!el.dataset.etaId) return;
       const o = state.orders.get(el.dataset.etaId);
       if (o) el.textContent = fmtEtaFor(o);
     });
@@ -177,8 +178,8 @@
   }
 
   function colorForOrder(id) {
-    const actives = activeOrders();
-    const idx = actives.findIndex((o) => o.id === id);
+    if (id === state.selectedId) return SELECTED_COLOR;
+    const idx = activeOrders().filter((o) => o.id !== state.selectedId).findIndex((o) => o.id === id);
     if (idx >= 0) return ORDER_COLORS[idx % ORDER_COLORS.length];
     let hash = 0;
     const s = String(id || '');
@@ -215,12 +216,12 @@
     return data;
   }
 
-  /* ---------- Theme Management (Fixes disappearing route paths on switch!) ---------- */
+  /* ---------- Theme Management ---------- */
   function applyTheme(theme, { persist = true } = {}) {
     state.theme = theme === 'dark' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', state.theme);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', state.theme === 'dark' ? '#15120E' : '#F3EDE0');
+    if (meta) meta.setAttribute('content', state.theme === 'dark' ? '#101418' : '#FFFFFF');
     if (persist) {
       try { localStorage.setItem('garp-theme', state.theme); } catch {}
     }
@@ -228,8 +229,6 @@
     if (map && mapLoadedTheme !== state.theme) {
       mapLoadedTheme = state.theme;
       mapStyleReady = false;
-      // CRITICAL: diff: false forces MapLibre v4 to cleanly reload the target style
-      // and fire style.load reliably so custom GeoJSON route layers are always restored.
       map.setStyle(MAP_STYLES[state.theme], { diff: false });
     }
 
@@ -252,17 +251,17 @@
 
   function setConnectionStatus(status) {
     state.sseConnected = status === 'connected';
-    const pill = $('#conn-pill');
-    const label = $('#conn-label');
-    pill.classList.remove('connected', 'offline');
+    const dot = $('#conn-dot');
+    if (!dot) return;
+    dot.classList.remove('connected', 'offline');
     if (status === 'connected') {
-      pill.classList.add('connected');
-      label.textContent = 'Live';
+      dot.classList.add('connected');
+      dot.title = 'Live — tersambung';
     } else if (status === 'offline') {
-      pill.classList.add('offline');
-      label.textContent = 'Menyambung…';
+      dot.classList.add('offline');
+      dot.title = 'Menyambung ulang…';
     } else {
-      label.textContent = 'Menghubungkan…';
+      dot.title = 'Menghubungkan…';
     }
   }
 
@@ -415,46 +414,46 @@
 
   const MAP_PALETTES = {
     light: {
-      background: '#EFE8D8',
-      water: '#C9D8D3',
-      waterway: '#B7CAC5',
-      park: '#DFE4CF',
-      wood: '#D8DFC8',
-      residential: '#EAE2D0',
-      building: '#E3D9C4',
-      buildingOutline: '#D5C9B0',
-      roadMinor: '#E8DFCC',
-      roadPath: '#E3D8C2',
-      roadCasing: '#CFC3AB',
-      roadInner: '#FCF8EE',
-      motorwayCasing: '#C9BCA2',
-      motorwayInner: '#FCF8EE',
-      label: '#2B251C',
-      labelHalo: '#F4EEE1',
-      roadLabel: '#6E6250',
-      waterLabel: '#4E6A66',
-      boundary: '#B9AC94',
+      background: '#F0F1F3',
+      water: '#C5DCF0',
+      waterway: '#B3CFE8',
+      park: '#DCEBD3',
+      wood: '#D3E5C8',
+      residential: '#F1F2F4',
+      building: '#E4E6EA',
+      buildingOutline: '#DADDE2',
+      roadMinor: '#FFFFFF',
+      roadPath: '#FFFFFF',
+      roadCasing: '#DCE0E6',
+      roadInner: '#FFFFFF',
+      motorwayCasing: '#D9DEE5',
+      motorwayInner: '#FFFFFF',
+      label: '#2A2F35',
+      labelHalo: '#FFFFFF',
+      roadLabel: '#6B737C',
+      waterLabel: '#4F7BA6',
+      boundary: '#C6CCD4',
     },
     dark: {
-      background: '#12100C',
-      water: '#162628',
-      waterway: '#1B2F31',
-      park: '#1A2118',
-      wood: '#1C231A',
-      residential: '#17140F',
-      building: '#1E1A13',
-      buildingOutline: '#2A241B',
-      roadMinor: '#262119',
-      roadPath: '#221E17',
-      roadCasing: '#2F2920',
-      roadInner: '#3A3328',
-      motorwayCasing: '#3B3429',
-      motorwayInner: '#463D2F',
-      label: '#D8CEBB',
-      labelHalo: '#12100C',
-      roadLabel: '#9A8D78',
-      waterLabel: '#7FA6A0',
-      boundary: '#3A342A',
+      background: '#14181D',
+      water: '#152C40',
+      waterway: '#1B3850',
+      park: '#17261C',
+      wood: '#1A2B20',
+      residential: '#171B21',
+      building: '#20262E',
+      buildingOutline: '#2A323C',
+      roadMinor: '#242A33',
+      roadPath: '#222831',
+      roadCasing: '#2E3641',
+      roadInner: '#3A4350',
+      motorwayCasing: '#3B4553',
+      motorwayInner: '#4A5565',
+      label: '#D7DEE7',
+      labelHalo: '#14181D',
+      roadLabel: '#8C97A3',
+      waterLabel: '#7FA8C9',
+      boundary: '#333C47',
     },
   };
 
@@ -546,7 +545,7 @@
         '<div class="map-fallback-card">' +
         '<strong>Peta tidak tersedia</strong>' +
         '<p id="map-fallback-msg"></p>' +
-        '<button class="btn-secondary sm" id="map-fallback-retry" type="button">Muat ulang</button>' +
+        '<button class="btn sm" id="map-fallback-retry" type="button">Muat ulang</button>' +
         '</div>';
       stage.appendChild(box);
       box.querySelector('#map-fallback-retry').addEventListener('click', () => location.reload());
@@ -583,7 +582,6 @@
       }
     });
 
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     map.dragRotate.disable();
     map.touchZoomRotate.disableRotation();
 
@@ -622,6 +620,8 @@
   function setupRouteLayers() {
     if (!map || !mapStyleReady) return;
     const emptyFc = { type: 'FeatureCollection', features: [] };
+    const casingColor = state.theme === 'dark' ? '#0E1216' : '#FFFFFF';
+    const dashColor = state.theme === 'dark' ? '#E6FFF0' : '#FFFFFF';
 
     if (!map.getSource('routes-bg')) {
       map.addSource('routes-bg', { type: 'geojson', data: emptyFc });
@@ -635,7 +635,8 @@
         paint: {
           'line-color': ['get', 'color'],
           'line-width': 3.5,
-          'line-opacity': 0.4,
+          'line-opacity': 0.55,
+          'line-dasharray': [1.5, 2.2],
         },
       });
     }
@@ -650,9 +651,9 @@
         source: 'routes-selected',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': state.theme === 'dark' ? '#15120E' : '#FBF7EC',
-          'line-width': 8.5,
-          'line-opacity': 0.85,
+          'line-color': casingColor,
+          'line-width': 9.5,
+          'line-opacity': 0.95,
         },
       });
     }
@@ -664,8 +665,8 @@
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': ['get', 'color'],
-          'line-width': 5,
-          'line-opacity': 0.96,
+          'line-width': 6,
+          'line-opacity': 1,
         },
       });
     }
@@ -676,7 +677,7 @@
         source: 'routes-selected',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': state.theme === 'dark' ? '#F3EAD8' : '#FBF7EC',
+          'line-color': dashColor,
           'line-width': 2.2,
           'line-opacity': 0.9,
           'line-dasharray': [0, 4, 3],
@@ -684,10 +685,10 @@
       });
     }
     if (map.getLayer('routes-sel-casing')) {
-      map.setPaintProperty('routes-sel-casing', 'line-color', state.theme === 'dark' ? '#15120E' : '#FBF7EC');
+      map.setPaintProperty('routes-sel-casing', 'line-color', casingColor);
     }
     if (map.getLayer('routes-sel-dash')) {
-      map.setPaintProperty('routes-sel-dash', 'line-color', state.theme === 'dark' ? '#F3EAD8' : '#FBF7EC');
+      map.setPaintProperty('routes-sel-dash', 'line-color', dashColor);
     }
   }
 
@@ -729,7 +730,7 @@
             type: 'Feature',
             properties: {
               id: order.id,
-              color: curTraffic === 1 ? '#f59e0b' : baseColor,
+              color: curTraffic === 1 ? '#F38522' : baseColor,
             },
             geometry: {
               type: 'LineString',
@@ -750,6 +751,15 @@
     }];
   }
 
+  function routePoints(order) {
+    const pts = Array.isArray(order.route) && order.route.length > 1
+      ? order.route.map(([lat, lng]) => [lng, lat])
+      : (order.driver_lat != null && order.dest_lat != null
+          ? [[order.driver_lng, order.driver_lat], [order.dest_lng, order.dest_lat]]
+          : null);
+    return pts && pts.length >= 2 ? pts : null;
+  }
+
   function renderMapRoutes() {
     if (!map || !mapStyleReady) return;
     if (!map.getSource('routes-bg') || !map.getSource('routes-selected')) {
@@ -761,19 +771,14 @@
     const selFeatures = [];
 
     for (const o of actives) {
-      const color = colorForOrder(o.id);
       if (o.id === state.selectedId) {
-        selFeatures.push(...buildRouteFeatures(o, color));
+        selFeatures.push(...buildRouteFeatures(o, SELECTED_COLOR));
       } else {
-        const pts = Array.isArray(o.route) && o.route.length > 1
-          ? o.route.map(([lat, lng]) => [lng, lat])
-          : (o.driver_lat != null && o.dest_lat != null
-              ? [[o.driver_lng, o.driver_lat], [o.dest_lng, o.dest_lat]]
-              : null);
-        if (pts && pts.length >= 2) {
+        const pts = routePoints(o);
+        if (pts) {
           bgFeatures.push({
             type: 'Feature',
-            properties: { id: o.id, color },
+            properties: { id: o.id, color: colorForOrder(o.id) },
             geometry: { type: 'LineString', coordinates: pts },
           });
         }
@@ -802,6 +807,7 @@
           .setLngLat(lngLat)
           .addTo(map);
         store.set(id, marker);
+        updateEl(el, payload);
       } else {
         animateMarkerTo(marker, lngLat);
         updateEl(marker.getElement(), payload);
@@ -809,93 +815,113 @@
     }
   }
 
+  function driverKey(o) {
+    return (o.driver_plate || o.driver_name || '').trim().toLowerCase() || `order-${o.id}`;
+  }
+
+  function shortDriverName(o) {
+    return String(o.driver_name || 'Driver').trim().split(/\s+/)[0] || 'Driver';
+  }
+
   function renderMapMarkers() {
     if (!map) return;
     const actives = activeOrders();
 
-    const driverEntries = actives
-      .filter((o) => o.driver_lat != null && o.driver_lng != null)
-      .map((o) => [
-        o.id,
-        [o.driver_lng, o.driver_lat],
-        { order: o, color: colorForOrder(o.id), selected: o.id === state.selectedId },
-      ]);
+    const groups = new Map();
+    for (const o of actives) {
+      if (o.driver_lat == null || o.driver_lng == null) continue;
+      const key = driverKey(o);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(o);
+    }
+    const driverEntries = [];
+    for (const [key, list] of groups) {
+      const selInGroup = list.find((o) => o.id === state.selectedId);
+      const anchor = selInGroup || list[0];
+      driverEntries.push([key, [anchor.driver_lng, anchor.driver_lat], { orders: list, selected: !!selInGroup, anchor }]);
+    }
 
     syncMarkersMap(
       driverMarkers,
       driverEntries,
-      (id, { order, color, selected }) => {
+      () => {
         const wrap = document.createElement('div');
-        wrap.className = `driver-marker ${selected ? 'selected' : ''}`;
-        wrap.style.setProperty('--pin-color', color);
+        wrap.className = 'driver-marker';
         wrap.innerHTML = `
           <div class="driver-pin">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="5.5" cy="17.5" r="2.5"/><circle cx="18.5" cy="17.5" r="2.5"/>
-              <path d="M8 17.5h6l2-7h-4l-1.5 3H7"/><path d="M14 7h2.5l1.5 3.5"/>
-            </svg>
+            <svg><use href="#i-scooter"/></svg>
+            <span class="driver-count hidden"></span>
           </div>
-          <div class="driver-label">${esc(order.merchant || 'Driver')}</div>
+          <div class="driver-label"></div>
         `;
         wrap.addEventListener('click', (e) => {
           e.stopPropagation();
-          selectOrder(id, { fly: true });
+          const payload = wrap._payload;
+          if (!payload || !payload.orders.length) return;
+          const sel = payload.orders.find((o) => o.id === state.selectedId);
+          const next = sel && payload.orders.length > 1
+            ? payload.orders[(payload.orders.indexOf(sel) + 1) % payload.orders.length]
+            : (sel || payload.orders[0]);
+          selectOrder(next.id, { fly: true });
         });
         return wrap;
       },
-      (el, { order, color, selected }) => {
-        el.className = `driver-marker ${selected ? 'selected' : ''}`;
-        el.style.setProperty('--pin-color', color);
+      (el, { orders, selected, anchor }) => {
+        el._payload = { orders };
+        el.classList.toggle('selected', selected);
+        el.style.setProperty('--pin-color', selected ? SELECTED_COLOR : colorForOrder(anchor.id));
         el.style.zIndex = selected ? '5' : '2';
-        const lbl = el.querySelector('.driver-label');
-        if (lbl) lbl.textContent = order.merchant || 'Driver';
+        const countEl = el.querySelector('.driver-count');
+        if (orders.length > 1) {
+          countEl.textContent = String(orders.length);
+          countEl.classList.remove('hidden');
+        } else {
+          countEl.classList.add('hidden');
+        }
+        const label = el.querySelector('.driver-label');
+        label.textContent = `${shortDriverName(anchor)} · ${fmtEtaShortFor(anchor)}`;
       }
     );
 
     const sel = state.selectedId ? state.orders.get(state.selectedId) : null;
     const selActive = sel && isActiveOrder(sel);
-    const selColor = selActive ? colorForOrder(sel.id) : '#009e52';
 
     const pickupEntries =
       selActive && sel.pickup_lat != null && sel.pickup_lng != null
-        ? [[sel.id, [sel.pickup_lng, sel.pickup_lat], { title: sel.merchant || 'Restoran', color: selColor }]]
+        ? [[sel.id, [sel.pickup_lng, sel.pickup_lat], { title: sel.merchant || 'Restoran' }]]
         : [];
 
     syncMarkersMap(
       pickupMarkers,
       pickupEntries,
-      (_id, { title, color }) => {
+      (_id, { title }) => {
         const el = document.createElement('div');
-        el.className = 'poi-marker';
-        el.style.setProperty('--poi-color', color);
+        el.className = 'poi-marker store';
         el.title = `Resto: ${title}`;
-        el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 10h18M5 10v9h14v-9M4 10l2-5h12l2 5"/></svg>';
+        el.innerHTML = '<svg><use href="#i-store"/></svg>';
         return el;
       },
-      (el, { title, color }) => {
-        el.style.setProperty('--poi-color', color);
+      (el, { title }) => {
         el.title = `Resto: ${title}`;
       }
     );
 
     const destEntries =
       selActive && sel.dest_lat != null && sel.dest_lng != null
-        ? [[sel.id, [sel.dest_lng, sel.dest_lat], { title: sel.dest_text || 'Tujuan', color: selColor }]]
+        ? [[sel.id, [sel.dest_lng, sel.dest_lat], { title: sel.dest_text || 'Tujuan' }]]
         : [];
 
     syncMarkersMap(
       destMarkers,
       destEntries,
-      (_id, { title, color }) => {
+      (_id, { title }) => {
         const el = document.createElement('div');
         el.className = 'poi-marker';
-        el.style.setProperty('--poi-color', color);
         el.title = `Tujuan: ${title}`;
-        el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9z"/></svg>';
+        el.innerHTML = '<svg><use href="#i-home"/></svg>';
         return el;
       },
-      (el, { title, color }) => {
-        el.style.setProperty('--poi-color', color);
+      (el, { title }) => {
         el.title = `Tujuan: ${title}`;
       }
     );
@@ -908,13 +934,16 @@
       new maplibregl.LngLatBounds(pts[0], pts[0])
     );
     const isMobile = window.innerWidth <= 900;
-    map.fitBounds(bounds, {
-      padding: isMobile
-        ? { top: 92, bottom: state.sheetCollapsed ? 140 : 330, left: 80, right: 80 }
-        : { top: 76, bottom: 80, left: 400, right: 64 },
-      maxZoom,
-      duration,
-    });
+    let padding;
+    if (isMobile) {
+      const cardEl = $('#inspector-card');
+      const ch = cardEl && !cardEl.classList.contains('hidden') ? cardEl.getBoundingClientRect().height : 0;
+      const bottom = Math.min(window.innerHeight * 0.56, Math.max(150, ch + 24));
+      padding = { top: 88, bottom, left: 44, right: 44 };
+    } else {
+      padding = { top: 76, bottom: 64, left: 430, right: 70 };
+    }
+    map.fitBounds(bounds, { padding, maxZoom, duration });
   }
 
   function fitOrder(order, opts = {}) {
@@ -952,45 +981,39 @@
     }
   }
 
-  /* ---------- Render Active Switcher & Floating Mini Sheet ---------- */
+  function cycleOrder(dir) {
+    const actives = activeOrders();
+    if (actives.length < 2) return;
+    const idx = actives.findIndex((o) => o.id === state.selectedId);
+    const next = actives[(idx + dir + actives.length) % actives.length];
+    selectOrder(next.id, { fly: true });
+  }
+
+  /* ---------- Ticket Card (Satu Tiket) ---------- */
   function syncSheetCollapseClass() {
     const card = $('#inspector-card');
     const isMobile = window.innerWidth <= 900;
     const collapsed = isMobile ? state.sheetCollapsed : false;
     card.classList.toggle('collapsed', collapsed);
-    $('#ic-toggle')?.setAttribute('aria-expanded', String(!collapsed));
   }
 
-  function renderActiveSwitcher() {
-    const actives = activeOrders();
-    const wrap = $('#active-switcher');
-    const fitBtn = $('#btn-fit-all');
-    const empty = $('#map-empty');
-
-    empty.classList.toggle('hidden', actives.length > 0);
-    fitBtn.classList.toggle('hidden', actives.length === 0);
-
-    if (actives.length === 0) {
-      wrap.innerHTML = '';
-      return;
+  function headlineFor(order) {
+    switch (order.status) {
+      case 'prepare': return 'Resto lagi siapin pesanan';
+      case 'allocated': return 'Driver lagi ke resto';
+      case 'ontheway': return 'Driver lagi ke lokasi';
+      case 'completed':
+      case 'delivered': return 'Pesanan udah sampai';
+      case 'cancelled': return 'Pesanan dibatalin';
+      case 'expired': return 'Pesanan kedaluwarsa';
+      default: return order.status_message || 'Pesanan lagi diproses';
     }
+  }
 
-    wrap.innerHTML = actives.map((o) => {
-      const color = colorForOrder(o.id);
-      const selected = o.id === state.selectedId;
-      return `
-        <button class="order-chip ${selected ? 'selected' : ''}" data-select-id="${esc(o.id)}" style="--chip-color:${color}" type="button" role="tab" aria-selected="${selected}">
-          <span class="chip-dot"></span>
-          <span class="chip-name">${esc(o.merchant || 'Pesanan Grab')}</span>
-          ${o.multi_stop ? '<span class="chip-multi" title="Double order">2×</span>' : ''}
-          <span class="chip-eta" data-eta-short-id="${esc(o.id)}">${esc(fmtEtaShortFor(o))}</span>
-        </button>
-      `;
-    }).join('');
-
-    wrap.querySelectorAll('.order-chip').forEach((btn) => {
-      btn.addEventListener('click', () => selectOrder(btn.dataset.selectId, { fly: true }));
-    });
+  function renderMapChrome() {
+    const actives = activeOrders();
+    $('#map-empty').classList.toggle('hidden', actives.length > 0);
+    $('#btn-fit-all').classList.toggle('hidden', actives.length <= 1);
   }
 
   function renderInspectorCard() {
@@ -1004,25 +1027,50 @@
 
     card.classList.remove('hidden');
     syncSheetCollapseClass();
-    const color = colorForOrder(order.id);
-    card.style.setProperty('--ic-color', color);
-    const stripe = $('#ic-stripe');
-    if (stripe) stripe.style.backgroundColor = color;
 
-    $('#ic-color-dot').style.background = color;
-    const codeEl = $('#ic-code');
-    if (codeEl) codeEl.textContent = order.booking_code || order.short_code || order.id;
-    $('#ic-merchant').textContent = order.merchant || 'Menunggu data merchant…';
-    $('#ic-sub').textContent = [order.driver_name, order.driver_plate].filter(Boolean).join(' · ') || 'Mencari driver…';
+    const actives = activeOrders();
+    const idx = actives.findIndex((o) => o.id === order.id);
+    $('#ic-pager-wrap').classList.toggle('hidden', actives.length <= 1);
+    $('#ic-pager').textContent = `${idx + 1} / ${actives.length}`;
 
     const badge = $('#ic-badge');
     badge.textContent = STATUS_LABEL[order.status] || order.status;
     badge.className = `status-pill ${order.status}`;
 
+    $('#ic-headline').textContent = headlineFor(order);
+
+    const etaSub = $('#ic-eta-sub');
+    const etaEl = $('#ic-eta');
+    const rem = etaRemaining(order);
+    let sub;
+    let etaText = '';
+    if (rem != null) {
+      const arrival = wibTimeFmt.format(new Date(Date.now() + rem * 1000));
+      if (order.status === 'allocated') sub = `Driver sampai resto sekitar ${arrival}`;
+      else if (order.status === 'prepare') sub = `Siap diambil sekitar ${arrival}`;
+      else sub = `Sampai sekitar ${arrival}`;
+      etaText = fmtEtaFor(order);
+    } else {
+      sub = 'Lagi nunggu estimasi dari Grab';
+    }
+    etaSub.textContent = sub;
+    etaEl.textContent = etaText;
+    etaEl.dataset.etaId = rem != null ? order.id : '';
+
+    const stage = { prepare: 0, allocated: 1, ontheway: 2, completed: 3, delivered: 3 }[order.status];
+    $$('#ic-segs i').forEach((seg, i) => {
+      let cls = '';
+      if (stage != null) {
+        if (stage === 3 || i < stage) cls = 'done';
+        else if (i === stage) cls = 'now';
+      }
+      seg.className = cls;
+    });
+
     const img = $('#ic-photo');
     const scooter = $('#ic-scooter');
     if (order.driver_photo) {
-      if (img.src !== order.driver_photo) img.src = order.driver_photo;
+      if (img.getAttribute('src') !== order.driver_photo) img.src = order.driver_photo;
       img.classList.remove('hidden');
       scooter.classList.add('hidden');
       img.onerror = () => {
@@ -1034,32 +1082,20 @@
       scooter.classList.remove('hidden');
     }
 
-    const msgEl = $('#ic-status-msg');
-    if (order.status_message) {
-      msgEl.textContent = order.status_message;
-      msgEl.classList.remove('hidden');
+    $('#ic-merchant').textContent = order.merchant || 'Menunggu data merchant…';
+    $('#ic-code').textContent = order.booking_code || order.short_code || order.id;
+    $('#ic-caveat').classList.toggle('hidden', !order.multi_stop);
+
+    $('#ic-driver').textContent = order.driver_name || 'Mencari driver…';
+    const meta = [order.driver_vehicle, order.driver_plate].filter(Boolean).join(' · ');
+    $('#ic-sub').textContent = meta || (order.driver_name ? 'Driver GrabFood' : 'Menunggu driver');
+
+    const ratingEl = $('#ic-rating');
+    if (order.driver_rating) {
+      ratingEl.innerHTML = `<svg class="ic"><use href="#i-star"/></svg>${Number(order.driver_rating).toFixed(1)}`;
     } else {
-      msgEl.classList.add('hidden');
+      ratingEl.innerHTML = '';
     }
-
-    const etaEl = $('#ic-eta');
-    etaEl.textContent = fmtEtaFor(order);
-    etaEl.dataset.etaId = order.id;
-    $('#ic-caveat').classList.toggle('hidden', !(order.multi_stop && (etaRemaining(order) ?? 0) > 0));
-
-    const pct = Math.min(100, Math.max(0, Math.round(order.progress ?? 0)));
-    const bar = $('#ic-progress');
-    bar.style.width = `${pct}%`;
-    bar.style.background = color;
-
-    const ratingStr = order.driver_rating ? ` ★ ${Number(order.driver_rating).toFixed(1)}` : '';
-    $('#ic-driver').textContent = order.driver_name ? `${order.driver_name}${ratingStr}` : 'Mencari driver…';
-    $('#ic-vehicle').textContent = order.driver_vehicle || '—';
-    $('#ic-plate').textContent = order.driver_plate || '—';
-    $('#ic-created').textContent = fmtWibTime(order.created_at);
-    const destEl = $('#ic-dest');
-    destEl.textContent = order.dest_text || '—';
-    destEl.title = order.dest_text || '';
 
     const grabLink = $('#ic-open-grab');
     grabLink.href = order.link || '#';
@@ -1067,7 +1103,7 @@
   }
 
   function renderMapState() {
-    renderActiveSwitcher();
+    renderMapChrome();
     renderInspectorCard();
     renderMapMarkers();
     renderMapRoutes();
@@ -1084,7 +1120,7 @@
   }
 
   /* ==========================================================================
-     PAGE 2: ORDERS COMPACT LIST (Zero Horizontal Scroll on Mobile)
+     PAGE 2: ORDERS AIRY LIST
      ========================================================================== */
   const PAGE_SIZE = 15;
 
@@ -1130,48 +1166,35 @@
     empty.classList.toggle('hidden', slice.length > 0);
     pager.classList.toggle('hidden', total <= PAGE_SIZE);
 
-    container.innerHTML = slice.map((o, i) => {
+    container.innerHTML = slice.map((o) => {
       const active = isActiveOrder(o);
       const color = active ? colorForOrder(o.id) : null;
       const statusText = STATUS_LABEL[o.status] || o.status;
       const hasEta = active && etaRemaining(o) != null;
-      const etaChip = hasEta ? ` · ${fmtEtaShortFor(o)}` : '';
-      const compactInfo = [fmtWibDateTime(o.created_at), o.driver_name || o.booking_code].filter(Boolean).join(' · ');
-      const rowIdx = String((state.orderPage - 1) * PAGE_SIZE + i + 1).padStart(2, '0');
+      const subParts = [o.booking_code || o.id, o.driver_name].filter(Boolean);
+      const etaCell = active && hasEta
+        ? `<span data-eta-id="${esc(o.id)}">${esc(fmtEtaFor(o))}</span>`
+        : esc(fmtWibDateTime(o.created_at));
 
       return `
         <div class="order-row ${active ? 'is-active' : ''}" role="listitem" data-open-id="${esc(o.id)}" ${color ? `style="--row-color:${color}"` : ''}>
-          <span class="or-idx mono or-desktop-only">${rowIdx}</span>
+          <span class="or-dot" aria-hidden="true"></span>
 
           <div class="or-main">
-            <div class="or-top-line">
-              <div class="or-title">
-                ${color ? `<span class="ic-color-dot" style="background:${color}"></span>` : ''}
-                <span class="or-name">${esc(o.merchant || 'Menunggu data…')}</span>
-              </div>
-              <span class="status-pill mobile-only ${esc(o.status)}">${esc(statusText)}${hasEta ? ` · <span data-eta-short-id="${esc(o.id)}">${esc(fmtEtaShortFor(o))}</span>` : ''}</span>
-            </div>
-            <div class="or-sub mono or-desktop-only">${esc(o.booking_code || o.id)}</div>
+            <div class="or-name">${esc(o.merchant || 'Menunggu data…')}</div>
+            <div class="or-sub mono">${esc(subParts.join(' · '))}</div>
           </div>
 
-          <div class="or-status or-desktop-only">
+          <div class="or-status">
             <span class="status-pill ${esc(o.status)}">${esc(statusText)}</span>
-            ${hasEta ? `<span class="or-eta" data-eta-short-id="${esc(o.id)}">${esc(fmtEtaShortFor(o))}</span>` : ''}
-          </div>
-          <div class="or-driver or-desktop-only">${esc(o.driver_name || '—')}</div>
-          <div class="or-time mono or-desktop-only">${esc(fmtWibDateTime(o.created_at))}</div>
-          <div class="or-actions or-desktop-only">
-            ${active ? `<button class="btn-secondary sm" data-map-id="${esc(o.id)}" type="button">Peta</button>` : ''}
-            <button class="btn-ghost sm" data-detail-id="${esc(o.id)}" type="button">Detail</button>
-            <button class="btn-ghost sm" data-del-id="${esc(o.id)}" type="button" aria-label="Hapus tiket">Hapus</button>
           </div>
 
-          <div class="or-mobile-meta">
-            <span class="or-mobile-info">${esc(compactInfo)}</span>
-            <div class="or-mobile-btns">
-              ${active ? `<button class="btn-secondary sm" data-map-id="${esc(o.id)}" type="button">Peta</button>` : ''}
-              <button class="btn-ghost sm" data-del-id="${esc(o.id)}" type="button" aria-label="Hapus tiket">Hapus</button>
-            </div>
+          <div class="or-eta">${etaCell}</div>
+
+          <div class="or-actions">
+            ${active ? `<button class="btn sm" data-map-id="${esc(o.id)}" type="button">Peta</button>` : ''}
+            <button class="btn sm ghost" data-detail-id="${esc(o.id)}" type="button">Detail</button>
+            <button class="btn sm ghost" data-del-id="${esc(o.id)}" type="button" aria-label="Hapus tiket">Hapus</button>
           </div>
         </div>
       `;
@@ -1266,11 +1289,12 @@
 
     const cs = getComputedStyle(document.documentElement);
     const cssVar = (name, fallback) => (cs.getPropertyValue(name).trim() || fallback);
-    const green = cssVar('--green', '#0E7A4E');
-    const ink = cssVar('--ink', '#1B1712');
-    const ink3 = cssVar('--ink-3', '#7C705D');
-    const line = cssVar('--line-2', 'rgba(27,23,18,.34)');
-    const card = cssVar('--card', '#FBF7EC');
+    const green = cssVar('--green', '#00B14F');
+    const greenDark = cssVar('--green-dark', '#00804A');
+    const ink = cssVar('--ink', '#161A1D');
+    const muted = cssVar('--muted', '#697078');
+    const gridLine = cssVar('--border-soft', '#F0F2F5');
+    const surface = cssVar('--surface', '#FFFFFF');
     const reduced = prefersReducedMotion();
 
     if (typeof Chart !== 'undefined') {
@@ -1282,12 +1306,11 @@
           datasets: [{
             data: series.map((d) => d.count),
             backgroundColor: green,
-            hoverBackgroundColor: ink,
-            borderColor: ink,
-            borderWidth: 1.5,
-            borderRadius: 2,
-            maxBarThickness: 20,
-            categoryPercentage: 0.78,
+            hoverBackgroundColor: greenDark,
+            borderRadius: 6,
+            borderSkipped: false,
+            maxBarThickness: 22,
+            categoryPercentage: 0.74,
             barPercentage: 0.82,
           }],
         },
@@ -1298,32 +1321,31 @@
             legend: { display: false },
             tooltip: {
               displayColors: false,
-              backgroundColor: card,
-              titleColor: ink3,
-              bodyColor: ink,
-              borderColor: ink,
-              borderWidth: 1.5,
-              cornerRadius: 4,
+              backgroundColor: ink,
+              titleColor: surface,
+              bodyColor: surface,
+              borderWidth: 0,
+              cornerRadius: 10,
               padding: 10,
-              titleFont: { family: 'DM Mono', size: 9 },
-              bodyFont: { family: 'DM Mono', size: 11 },
+              titleFont: { family: 'Inter', size: 11, weight: '600' },
+              bodyFont: { family: 'JetBrains Mono', size: 11 },
               callbacks: { label: (ctx) => `${ctx.parsed.y} pesanan` },
             },
           },
           scales: {
             y: {
               beginAtZero: true,
-              ticks: { color: ink3, precision: 0, font: { family: 'DM Mono', size: 9.5 }, padding: 6 },
-              grid: { color: line, drawTicks: false, tickLength: 0 },
+              ticks: { color: muted, precision: 0, font: { family: 'JetBrains Mono', size: 9.5 }, padding: 6 },
+              grid: { color: gridLine, drawTicks: false, tickLength: 0 },
               border: { display: false },
             },
             x: {
               ticks: {
-                color: ink3,
+                color: muted,
                 maxRotation: 0,
                 autoSkip: true,
                 maxTicksLimit: range > 30 ? 9 : 7,
-                font: { family: 'DM Mono', size: 9.5 },
+                font: { family: 'JetBrains Mono', size: 9.5 },
                 padding: 4,
               },
               grid: { display: false },
@@ -1343,7 +1365,6 @@
         <li class="rank-row">
           <span class="rank-num">${String(i + 1).padStart(2, '0')}</span>
           <span class="rank-name" title="${esc(m.name)}">${esc(m.name)}</span>
-          <i class="leader"></i>
           <span class="rank-count">${m.count}×</span>
         </li>
       `).join('');
@@ -1353,11 +1374,11 @@
     const bd = s.status_breakdown || {};
     const rows = [
       { key: 'ontheway', label: 'Melaju', color: 'var(--green)' },
-      { key: 'allocated', label: 'Ke resto', color: 'var(--blue)' },
-      { key: 'prepare', label: 'Disiapkan', color: 'var(--amber)' },
-      { key: 'completed', label: 'Selesai', color: 'var(--ink-3)' },
-      { key: 'cancelled', label: 'Batal', color: 'var(--red)' },
-      { key: 'expired', label: 'Kedaluwarsa', color: 'var(--line-2)' },
+      { key: 'allocated', label: 'Ke resto', color: 'var(--orange)' },
+      { key: 'prepare', label: 'Disiapkan', color: 'var(--blue)' },
+      { key: 'completed', label: 'Selesai', color: 'var(--slate)' },
+      { key: 'cancelled', label: 'Batal', color: 'var(--coral)' },
+      { key: 'expired', label: 'Kedaluwarsa', color: 'var(--faint)' },
     ];
     const totalAll = Math.max(1, s.total || 0);
     const segments = rows.filter((r) => (bd[r.key] || 0) > 0);
@@ -1508,7 +1529,7 @@
           </li>`).join('')}</ul>`
       : '<p class="te-sub">Belum ada riwayat kejadian.</p>';
 
-    const row = (k, v) => `<div class="kv-row"><span class="kv-k">${k}</span><i class="leader"></i><span class="kv-v">${v}</span></div>`;
+    const row = (k, v) => `<div class="kv-row"><span class="kv-k">${k}</span><span class="kv-v">${v}</span></div>`;
 
     $('#drawer-body').innerHTML = `
       <div class="drawer-section">
@@ -1517,7 +1538,7 @@
           ${row('Keadaan', `<span class="status-pill ${esc(o.status)}">${esc(STATUS_LABEL[o.status] || o.status)}</span>`)}
           ${o.status_message ? row('Pesan', esc(o.status_message)) : ''}
           ${row('Estimasi tiba', `<span class="mono" data-eta-id="${esc(o.id)}">${esc(fmtEtaFor(o))}</span>`)}
-          ${o.multi_stop ? row('Pengantaran', '<span style="color:var(--amber)">Double order (multi-stop)</span>') : ''}
+          ${o.multi_stop ? row('Pengantaran', '<span style="color:var(--orange-ink);font-weight:600">Double order (multi-stop)</span>') : ''}
         </div>
       </div>
 
@@ -1548,10 +1569,10 @@
 
     const active = isActiveOrder(o);
     $('#drawer-foot').innerHTML = `
-      <button class="btn-ghost sm" id="dr-delete" type="button">Hapus</button>
+      <button class="btn sm ghost" id="dr-delete" type="button">Hapus</button>
       <div class="drawer-foot-actions">
-        ${o.link ? `<a class="btn-secondary sm" href="${esc(o.link)}" target="_blank" rel="noopener noreferrer">Buka Grab</a>` : ''}
-        ${active ? `<button class="btn-primary sm" id="dr-focus" type="button">Lihat di Peta</button>` : ''}
+        ${o.link ? `<a class="btn sm" href="${esc(o.link)}" target="_blank" rel="noopener noreferrer">Buka Grab</a>` : ''}
+        ${active ? `<button class="btn sm primary" id="dr-focus" type="button">Lihat di Peta</button>` : ''}
       </div>
     `;
 
@@ -1692,12 +1713,14 @@
   }
 
   $$('.nav-tab, .mobilebar button').forEach((btn) => {
+    if (!btn.dataset.page) return;
     btn.addEventListener('click', () => setPage(btn.dataset.page));
   });
   $('#btn-brand').addEventListener('click', () => setPage('map'));
   $('#btn-quick-add').addEventListener('click', () => setPage('add'));
   $('#btn-empty-add').addEventListener('click', () => setPage('add'));
   $('#btn-orders-add').addEventListener('click', () => setPage('add'));
+  $('#btn-map-orders').addEventListener('click', () => setPage('orders'));
   $('#btn-fit-all').addEventListener('click', () => fitAllActive());
 
   function exportCsv() {
@@ -1723,7 +1746,7 @@
   }
   $('#btn-export-csv')?.addEventListener('click', exportCsv);
 
-  // Mini Sheet expand/collapse toggle on mobile (+ drag gesture)
+  /* ---------- Ticket card: drag-to-collapse (mobile) + swipe between orders ---------- */
   let sheetDragJustMoved = false;
   function refitAfterExpand() {
     const order = state.selectedId ? state.orders.get(state.selectedId) : null;
@@ -1731,86 +1754,94 @@
       setTimeout(() => fitOrder(order, { duration: 420 }), 240);
     }
   }
-  function toggleSheet() {
-    if (window.innerWidth > 900 || sheetDragJustMoved) return;
-    state.sheetCollapsed = !state.sheetCollapsed;
-    syncSheetCollapseClass();
-    if (!state.sheetCollapsed) refitAfterExpand();
-  }
-  $('#ic-toggle').addEventListener('click', (e) => { e.stopPropagation(); toggleSheet(); });
-  $('#ic-handle').addEventListener('click', toggleSheet);
-  $('#ic-head').addEventListener('click', (e) => {
-    if (e.target.closest('button')) return;
-    toggleSheet();
-  });
   (function initSheetDrag() {
     const card = $('#inspector-card');
-    const zones = [$('#ic-handle'), $('#ic-head')];
+    const handle = $('#ic-handle');
     let drag = null;
-    const onDown = (e) => {
-      if (window.innerWidth > 900 || e.target.closest('button, a')) return;
+    handle.addEventListener('pointerdown', (e) => {
+      if (window.innerWidth > 900) return;
       drag = { startY: e.clientY, moved: false, collapsed: state.sheetCollapsed, id: e.pointerId };
-      card.classList.add('dragging');
-      try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
-    };
-    const onMove = (e) => {
+      try { handle.setPointerCapture(e.pointerId); } catch {}
+    });
+    handle.addEventListener('pointermove', (e) => {
       if (!drag || e.pointerId !== drag.id) return;
       const dy = e.clientY - drag.startY;
       if (Math.abs(dy) > 6) drag.moved = true;
       if (!drag.moved) return;
-      const clamped = drag.collapsed ? Math.min(0, Math.max(-170, dy)) : Math.max(0, Math.min(200, dy));
+      const clamped = drag.collapsed ? Math.min(0, Math.max(-120, dy)) : Math.max(0, Math.min(160, dy));
       card.style.transform = `translateY(${clamped * 0.85}px)`;
-    };
-    const onUp = (e) => {
+    });
+    const endDrag = (e) => {
       if (!drag || e.pointerId !== drag.id) return;
       const dy = e.clientY - drag.startY;
       const { moved, collapsed } = drag;
       drag = null;
-      card.classList.remove('dragging');
       card.style.transform = '';
       if (!moved) return;
       sheetDragJustMoved = true;
       setTimeout(() => { sheetDragJustMoved = false; }, 90);
-      if (collapsed && dy < -34) {
+      if (collapsed && dy < -30) {
         state.sheetCollapsed = false;
         syncSheetCollapseClass();
         refitAfterExpand();
-      } else if (!collapsed && dy > 34) {
+      } else if (!collapsed && dy > 30) {
         state.sheetCollapsed = true;
         syncSheetCollapseClass();
       }
     };
-    zones.forEach((z) => {
-      if (!z) return;
-      z.addEventListener('pointerdown', onDown);
-      z.addEventListener('pointermove', onMove);
-      z.addEventListener('pointerup', onUp);
-      z.addEventListener('pointercancel', onUp);
+    handle.addEventListener('pointerup', endDrag);
+    handle.addEventListener('pointercancel', endDrag);
+
+    let swipe = null;
+    card.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button, a, #ic-handle')) return;
+      swipe = { x: e.clientX, y: e.clientY, id: e.pointerId };
     });
+    card.addEventListener('pointerup', (e) => {
+      if (!swipe || e.pointerId !== swipe.id) return;
+      const dx = e.clientX - swipe.x;
+      const dy = e.clientY - swipe.y;
+      swipe = null;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        cycleOrder(dx < 0 ? 1 : -1);
+      }
+    });
+    card.addEventListener('pointercancel', () => { swipe = null; });
   })();
+
   window.addEventListener('resize', () => {
     syncSheetCollapseClass();
     if (map && state.page === 'map') map.resize();
   });
 
+  $('#ic-prev').addEventListener('click', () => cycleOrder(-1));
+  $('#ic-next').addEventListener('click', () => cycleOrder(1));
   $('#ic-more').addEventListener('click', () => {
     if (state.selectedId) openDetailDrawer(state.selectedId);
   });
-  $('#ic-refresh').addEventListener('click', async () => {
-    if (!state.selectedId) return;
-    const btn = $('#ic-refresh');
-    btn.disabled = true;
+
+  async function refreshSelectedOrder() {
+    if (!state.selectedId) {
+      toast('Belum ada order aktif', 'err');
+      return;
+    }
+    const id = state.selectedId;
+    const btns = [$('#ic-refresh'), $('#btn-map-refresh')].filter(Boolean);
+    btns.forEach((b) => { b.disabled = true; });
     try {
-      const updated = await apiRequest(`/api/orders/${encodeURIComponent(state.selectedId)}/refresh`, { method: 'POST' });
+      const updated = await apiRequest(`/api/orders/${encodeURIComponent(id)}/refresh`, { method: 'POST' });
       storeOrder(updated);
       renderMapState();
+      if (state.page === 'orders') renderOrdersList();
       toast('Data diperbarui');
     } catch (err) {
       toast(err.message || 'Gagal memperbarui', 'err');
     } finally {
-      btn.disabled = false;
+      btns.forEach((b) => { b.disabled = false; });
     }
-  });
+  }
+  $('#ic-refresh').addEventListener('click', refreshSelectedOrder);
+  $('#btn-map-refresh').addEventListener('click', refreshSelectedOrder);
 
   $$('#status-filters .pill').forEach((btn) => {
     btn.addEventListener('click', () => {

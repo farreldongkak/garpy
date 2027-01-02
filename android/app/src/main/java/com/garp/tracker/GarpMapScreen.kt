@@ -2,39 +2,38 @@ package com.garp.tracker
 
 import android.content.Context
 import android.graphics.PointF
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,18 +48,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -113,6 +116,40 @@ private val DASH_SEQUENCE: List<Array<Float>> = listOf(
     arrayOf(0f, 2.5f, 3f, 1.5f), arrayOf(0f, 3f, 3f, 1f), arrayOf(0f, 3.5f, 3f, 0.5f),
 )
 
+private fun headlineFor(order: GarpOrder): String = when (order.status) {
+    "prepare" -> "Resto lagi siapin pesanan"
+    "allocated" -> "Driver lagi ke resto"
+    "ontheway" -> "Driver lagi ke lokasi"
+    "completed", "delivered" -> "Pesanan udah sampai"
+    "cancelled" -> "Pesanan dibatalin"
+    "expired" -> "Pesanan kedaluwarsa"
+    else -> order.statusMessage?.takeIf { it.isNotBlank() } ?: "Pesanan lagi diproses"
+}
+
+private fun shortDriverName(order: GarpOrder): String {
+    val raw = order.driverName?.trim().orEmpty()
+    return if (raw.isEmpty()) "Driver" else raw.split(Regex("\\s+")).first()
+}
+
+private fun stageFor(status: String): Int? = when (status) {
+    "prepare" -> 0
+    "allocated" -> 1
+    "ontheway" -> 2
+    "completed", "delivered" -> 3
+    else -> null
+}
+
+private fun fitBottomDp(context: Context, cardHeightPx: Int, collapsed: Boolean): Int {
+    val dm = context.resources.displayMetrics
+    val cap = (dm.heightPixels / dm.density * 0.56f).toInt()
+    val raw = if (cardHeightPx > 0) {
+        ((cardHeightPx + 24 * dm.density) / dm.density).toInt()
+    } else {
+        if (collapsed) 175 else 430
+    }
+    return raw.coerceIn(140, cap.coerceAtLeast(140))
+}
+
 @Composable
 fun MapScreen(store: GarpStore) {
     val c = LocalGarpColors.current
@@ -127,8 +164,10 @@ fun MapScreen(store: GarpStore) {
     var cameraTick by remember { mutableIntStateOf(0) }
     var initialFitDone by remember { mutableStateOf(false) }
     var lastSelectionKey by remember { mutableStateOf<String?>(null) }
-    var sheetCollapsed by remember { mutableStateOf(true) }
+    var sheetCollapsed by remember { mutableStateOf(false) }
     var dragPx by remember { mutableFloatStateOf(0f) }
+    var cardHeightPx by remember { mutableIntStateOf(0) }
+    var swipeAccum by remember { mutableFloatStateOf(0f) }
 
     val mapView = remember {
         MapLibre.getInstance(context.applicationContext)
@@ -180,7 +219,7 @@ fun MapScreen(store: GarpStore) {
             style = loaded
             styleReady = true
             if (!initialFitDone && store.activeOrders.isNotEmpty()) {
-                fitAllActive(m, context, store.activeOrders, if (sheetCollapsed) 140 else 330)
+                fitAllActive(m, context, store.activeOrders, fitBottomDp(context, cardHeightPx, sheetCollapsed))
                 initialFitDone = true
             }
         }
@@ -194,7 +233,7 @@ fun MapScreen(store: GarpStore) {
 
     LaunchedEffect(styleReady, store.orders) {
         if (!initialFitDone && styleReady && store.activeOrders.isNotEmpty()) {
-            map?.let { fitAllActive(it, context, store.activeOrders, if (sheetCollapsed) 140 else 330) }
+            map?.let { fitAllActive(it, context, store.activeOrders, fitBottomDp(context, cardHeightPx, sheetCollapsed)) }
             initialFitDone = true
         }
     }
@@ -209,8 +248,8 @@ fun MapScreen(store: GarpStore) {
             return@LaunchedEffect
         }
         lastSelectionKey = key
-        delay(if (sheetCollapsed) 90 else 280)
-        fitOrder(m, context, order, if (sheetCollapsed) 140 else 330)
+        delay(if (sheetCollapsed) 80 else 240)
+        fitOrder(m, context, order, fitBottomDp(context, cardHeightPx, sheetCollapsed))
     }
 
     LaunchedEffect(styleReady, store.selectedId, store.page) {
@@ -237,246 +276,359 @@ fun MapScreen(store: GarpStore) {
             MapMarkersOverlay(map = m, cameraTick = cameraTick, store = store)
         }
 
-        Row(
+        // Floating map controls
+        Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
+            RoundIconButton(
+                icon = Icons.AutoMirrored.Filled.List,
+                contentDescription = "Buka daftar pesanan",
+                onClick = { store.page = GarpPage.ORDERS },
+                modifier = Modifier.align(Alignment.TopStart),
+            )
             Row(
-                modifier = Modifier.weight(1f).padding(end = 8.dp).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.align(Alignment.TopEnd),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                for (o in active) {
-                    key(o.id) {
-                        val selectedChip = o.id == store.selectedId
-                        val chipColor = parseHexColor(store.colorFor(o.id))
-                        OrderChip(
-                            order = o,
-                            selected = selectedChip,
-                            color = chipColor,
-                            tick = tick,
-                            onClick = {
-                                store.selectedId = o.id
-                                map?.let { fitOrder(it, context, o, if (sheetCollapsed) 140 else 330) }
-                            },
-                        )
-                    }
+                if (active.size > 1) {
+                    FitAllPill(onClick = {
+                        map?.let {
+                            fitAllActive(it, context, store.activeOrders, fitBottomDp(context, cardHeightPx, sheetCollapsed))
+                        }
+                    })
                 }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (active.isNotEmpty()) {
-                    ShadowBox(
-                        modifier = Modifier.size(34.dp),
-                        bg = c.card,
-                        border = c.ink,
-                        shadow = c.ink,
-                        offset = 2.dp,
-                        radius = 5.dp,
-                        contentPadding = PaddingValues(0.dp),
-                        onClick = { map?.let { fitAllActive(it, context, store.activeOrders, if (sheetCollapsed) 140 else 330) } },
-                    ) {
-                        ExpandGlyph(color = c.ink, modifier = Modifier.size(16.dp))
-                    }
-                }
+                RoundIconButton(
+                    icon = Icons.Filled.Refresh,
+                    contentDescription = "Refresh order",
+                    onClick = { selected?.let { store.refreshOrder(it.id) } },
+                )
                 ThemeToggleButton(onClick = { store.toggleTheme() })
             }
         }
 
         if (selected != null) {
-            val color = parseHexColor(store.colorFor(selected.id))
-            val maxUp = with(density) { 170.dp.toPx() }
-            val maxDown = with(density) { 200.dp.toPx() }
-            val threshold = with(density) { 36.dp.toPx() }
-            Box(
+            val maxUp = with(density) { 120.dp.toPx() }
+            val maxDown = with(density) { 160.dp.toPx() }
+            val threshold = with(density) { 32.dp.toPx() }
+            SurfaceCard(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(8.dp)
-                    .offset { IntOffset(0, dragPx.roundToInt()) },
+                    .offset { IntOffset(0, dragPx.roundToInt()) }
+                    .onGloballyPositioned { cardHeightPx = it.size.height }
+                    .pointerInput(selected.id) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { swipeAccum = 0f },
+                            onDragEnd = {
+                                if (swipeAccum < -70f) store.cycleSelection(1)
+                                else if (swipeAccum > 70f) store.cycleSelection(-1)
+                                swipeAccum = 0f
+                            },
+                            onDragCancel = { swipeAccum = 0f },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                swipeAccum += dragAmount
+                            },
+                        )
+                    },
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
             ) {
-                ShadowBox(
-                    modifier = Modifier.fillMaxWidth(),
-                    bg = c.card,
-                    border = c.ink,
-                    shadow = c.ink,
-                    offset = 3.dp,
-                    radius = 8.dp,
-                    contentPadding = PaddingValues(0.dp),
-                    contentAlignment = Alignment.TopStart,
-                ) {
-                    Column(Modifier.fillMaxWidth()) {
-                        Box(Modifier.fillMaxWidth().height(6.dp).background(color))
-                        Box(Modifier.fillMaxWidth().height(1.5.dp).background(c.ink))
+                Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(24.dp)
+                            .pointerInput(sheetCollapsed) {
+                                detectVerticalDragGestures(
+                                    onVerticalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        val raw = dragPx + dragAmount
+                                        dragPx = if (sheetCollapsed) raw.coerceIn(-maxUp, 0f) else raw.coerceIn(0f, maxDown)
+                                    },
+                                    onDragEnd = {
+                                        if (sheetCollapsed && dragPx < -threshold) sheetCollapsed = false
+                                        else if (!sheetCollapsed && dragPx > threshold) sheetCollapsed = true
+                                        dragPx = 0f
+                                    },
+                                    onDragCancel = { dragPx = 0f },
+                                )
+                            }
+                            .clickable { sheetCollapsed = !sheetCollapsed },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(Modifier.width(40.dp).height(4.dp).background(if (c.dark) Color(0xFF3A434E) else Color(0xFFD5DAE1), RoundedCornerShape(999.dp)))
+                    }
 
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(18.dp)
-                                .pointerInput(sheetCollapsed) {
-                                    detectVerticalDragGestures(
-                                        onVerticalDrag = { change, dragAmount ->
-                                            change.consume()
-                                            val raw = dragPx + dragAmount
-                                            dragPx = if (sheetCollapsed) raw.coerceIn(-maxUp, 0f) else raw.coerceIn(0f, maxDown)
-                                        },
-                                        onDragEnd = {
-                                            if (sheetCollapsed && dragPx < -threshold) sheetCollapsed = false
-                                            else if (!sheetCollapsed && dragPx > threshold) sheetCollapsed = true
-                                            dragPx = 0f
-                                        },
-                                        onDragCancel = { dragPx = 0f },
-                                    )
-                                }
-                                .clickable { sheetCollapsed = !sheetCollapsed },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(Modifier.width(44.dp).height(4.dp).background(c.ink.copy(alpha = 0.32f), RoundedCornerShape(2.dp)))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        StatusPill(selected.status)
+                        if (active.size > 1) {
+                            val idx = active.indexOfFirst { it.id == selected.id }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                PagerArrow(left = true) { store.cycleSelection(-1) }
+                                Text(
+                                    text = "${idx + 1} / ${active.size}",
+                                    color = c.muted,
+                                    fontFamily = GarpDisplay,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 11.5.sp,
+                                    modifier = Modifier.padding(horizontal = 7.dp),
+                                )
+                                PagerArrow(left = false) { store.cycleSelection(1) }
+                            }
                         }
+                    }
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 14.dp, end = 10.dp, bottom = 10.dp)
-                                .clickable { sheetCollapsed = !sheetCollapsed },
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            Box(
-                                modifier = Modifier.size(42.dp).background(c.paper2, RoundedCornerShape(5.dp)).border(1.5.dp, c.ink, RoundedCornerShape(5.dp)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                ScooterGlyph(color = c.ink, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = headlineFor(selected),
+                        color = c.ink,
+                        fontFamily = GarpDisplay,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 22.sp,
+                        lineHeight = 27.sp,
+                        letterSpacing = (-0.5).sp,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+
+                    val rem = GarpFormat.etaRemaining(selected)
+                    val etaSub: String
+                    val etaText: String
+                    if (rem != null && tick >= 0) {
+                        val arrival = GarpFormat.arrivalClock(rem)
+                        etaSub = when (selected.status) {
+                            "allocated" -> "Driver sampai resto sekitar $arrival"
+                            "prepare" -> "Siap diambil sekitar $arrival"
+                            else -> "Sampai sekitar $arrival"
+                        }
+                        etaText = GarpFormat.fmtEta(rem)
+                    } else {
+                        etaSub = "Lagi nunggu estimasi dari Grab"
+                        etaText = ""
+                    }
+                    Row(
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        Text(
+                            text = etaSub,
+                            color = c.muted,
+                            fontFamily = GarpDisplay,
+                            fontSize = 14.sp,
+                            lineHeight = 19.sp,
+                        )
+                        if (etaText.isNotEmpty()) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = etaText,
+                                color = c.green,
+                                fontFamily = GarpMono,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                lineHeight = 19.sp,
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        val stage = stageFor(selected.status)
+                        for (i in 0 until 4) {
+                            val color = when {
+                                stage == null -> c.track
+                                stage == 3 || i < stage -> c.green
+                                i == stage -> c.ink
+                                else -> c.track
                             }
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(7.dp).background(color, RoundedCornerShape(2.dp)))
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(
-                                        text = (selected.bookingCode ?: selected.shortCode ?: selected.id).uppercase(),
-                                        color = c.ink3,
-                                        fontFamily = GarpMono,
-                                        fontSize = 8.5.sp,
-                                        letterSpacing = 0.7.sp,
-                                        maxLines = 1,
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .height(6.dp)
+                                    .background(color, RoundedCornerShape(999.dp)),
+                            )
+                        }
+                    }
+
+                    if (!sheetCollapsed) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                            Spacer(Modifier.height(16.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .background(c.surface2, RoundedCornerShape(12.dp)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Filled.ShoppingCart,
+                                        contentDescription = null,
+                                        tint = c.slate,
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
-                                Spacer(Modifier.height(3.dp))
-                                Text(
-                                    text = selected.merchant ?: "Menunggu data merchant…",
-                                    color = c.ink,
-                                    fontFamily = GarpDisplay,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = listOfNotNull(selected.driverName, selected.driverPlate).joinToString(" · ").ifEmpty { "Mencari driver…" },
-                                    color = c.ink2,
-                                    fontFamily = GarpDisplay,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Spacer(Modifier.width(6.dp))
-                            Column(horizontalAlignment = Alignment.End) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Spacer(Modifier.width(11.dp))
+                                Column(Modifier.weight(1f)) {
                                     Text(
-                                        text = GarpFormat.fmtEtaFor(selected),
+                                        text = selected.merchant ?: "Menunggu data merchant…",
                                         color = c.ink,
+                                        fontFamily = GarpDisplay,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = selected.bookingCode ?: selected.shortCode ?: selected.id,
+                                        color = c.muted,
                                         fontFamily = GarpMono,
                                         fontWeight = FontWeight.Medium,
-                                        fontSize = 19.sp,
+                                        fontSize = 11.sp,
                                         maxLines = 1,
                                     )
-                                    Spacer(Modifier.width(6.dp))
-                                    Box(
-                                        modifier = Modifier.size(26.dp).border(1.5.dp, c.ink, RoundedCornerShape(4.dp)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        CollapseChevron(expanded = !sheetCollapsed, color = c.ink)
-                                    }
                                 }
-                                Spacer(Modifier.height(5.dp))
-                                StatusStamp(selected.status)
                             }
-                        }
 
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
-                            val fraction = (selected.progress.coerceIn(0, 100)) / 100f
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(7.dp)
-                                    .background(c.paper2, RoundedCornerShape(3.dp))
-                                    .border(1.5.dp, c.ink, RoundedCornerShape(3.dp))
-                                    .padding(1.25.dp),
-                            ) {
-                                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(color, RoundedCornerShape(2.dp)))
-                            }
-                            val etaRem = GarpFormat.etaRemaining(selected) ?: 0
-                            if (selected.multiStop && etaRem > 0) {
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = "DOUBLE ORDER · ETA KE STOP BERIKUTNYA",
-                                    color = c.amber,
-                                    fontFamily = GarpMono,
-                                    fontSize = 8.5.sp,
-                                    letterSpacing = 0.5.sp,
-                                )
-                            }
-                            Spacer(Modifier.height(11.dp))
-                        }
-
-                        if (!sheetCollapsed) {
-                            DashedLine(color = c.line2, modifier = Modifier.padding(horizontal = 14.dp))
-                            Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                                selected.statusMessage?.takeIf { it.isNotBlank() }?.let { msg ->
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(c.paper2)
-                                            .border(1.5.dp, c.ink.copy(alpha = 0f))
-                                            .padding(7.dp),
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Box(Modifier.width(3.dp).height(16.dp).background(color))
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(msg, color = c.ink2, fontFamily = GarpMono, fontSize = 10.sp, lineHeight = 15.sp)
-                                        }
-                                    }
-                                    Spacer(Modifier.height(10.dp))
-                                }
-
-                                Row(Modifier.fillMaxWidth()) {
-                                    InfoCell("Driver", selected.driverName?.let { n -> n + (selected.driverRating?.let { " ★ ${"%.1f".format(it)}" } ?: "") } ?: "Mencari driver…", Modifier.weight(1f))
-                                    Spacer(Modifier.width(12.dp))
-                                    InfoCell("Kendaraan", selected.driverVehicle ?: "—", Modifier.weight(1f))
-                                }
-                                Spacer(Modifier.height(9.dp))
-                                Row(Modifier.fillMaxWidth()) {
-                                    InfoCell("Plat nomor", selected.driverPlate ?: "—", Modifier.weight(1f), mono = true)
-                                    Spacer(Modifier.width(12.dp))
-                                    InfoCell("Masuk (WIB)", GarpFormat.wibTime(selected.createdAt), Modifier.weight(1f), mono = true)
-                                }
-                                Spacer(Modifier.height(9.dp))
-                                InfoCell("Tujuan", selected.destText ?: "—", Modifier.fillMaxWidth())
+                            if (selected.multiStop) {
                                 Spacer(Modifier.height(12.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    GarpButton("Refresh", { store.refreshOrder(selected.id) }, primary = false, small = true)
-                                    Spacer(Modifier.width(6.dp))
-                                    val grabLink = selected.link
-                                    if (!grabLink.isNullOrBlank()) {
-                                        GarpButton("Buka Grab", { openExternalUrl(context, grabLink) }, primary = false, small = true)
-                                        Spacer(Modifier.width(6.dp))
-                                    }
-                                    GarpButton("Detail tiket →", { store.drawerOrderId = selected.id }, ghost = true, small = true)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(c.orangeTint, RoundedCornerShape(12.dp))
+                                        .padding(horizontal = 11.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Warning,
+                                        contentDescription = null,
+                                        tint = c.orange,
+                                        modifier = Modifier.padding(top = 1.dp).size(15.dp),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = buildAnnotatedString {
+                                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Double order") }
+                                            append(" — driver mengantar 2 pesanan. ETA di atas untuk stop berikutnya.")
+                                        },
+                                        color = c.orangeInk,
+                                        fontFamily = GarpDisplay,
+                                        fontSize = 12.sp,
+                                        lineHeight = 17.sp,
+                                    )
                                 }
+                            }
+
+                            Spacer(Modifier.height(16.dp))
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(c.borderSoft))
+                            Spacer(Modifier.height(14.dp))
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .background(c.surface2, CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    ScooterGlyph(color = c.slate, modifier = Modifier.size(19.dp))
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = selected.driverName ?: "Mencari driver…",
+                                        color = c.ink,
+                                        fontFamily = GarpDisplay,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    val meta = listOfNotNull(selected.driverVehicle, selected.driverPlate)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" · ")
+                                    Text(
+                                        text = meta.ifEmpty { if (selected.driverName != null) "Driver GrabFood" else "Menunggu driver" },
+                                        color = c.muted,
+                                        fontFamily = GarpDisplay,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                selected.driverRating?.let { rating ->
+                                    Spacer(Modifier.width(8.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            Icons.Filled.Star,
+                                            contentDescription = null,
+                                            tint = c.sunflower,
+                                            modifier = Modifier.size(13.dp),
+                                        )
+                                        Spacer(Modifier.width(3.dp))
+                                        Text(
+                                            text = "%.1f".format(rating),
+                                            color = c.slate,
+                                            fontFamily = GarpDisplay,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 12.sp,
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(Modifier.height(18.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val grabLink = selected.link
+                                if (!grabLink.isNullOrBlank()) {
+                                    GarpButton(
+                                        text = "Buka di Grab",
+                                        onClick = { openExternalUrl(context, grabLink) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .shadow(4.dp, RoundedCornerShape(14.dp), clip = false)
+                                        .background(c.surface, RoundedCornerShape(14.dp))
+                                        .border(1.dp, c.border, RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { store.refreshOrder(selected.id) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Refresh,
+                                        contentDescription = "Refresh data order",
+                                        tint = c.ink,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "Detail tiket →",
+                                    color = c.greenDark,
+                                    fontFamily = GarpDisplay,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { store.drawerOrderId = selected.id }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
                             }
                         }
                     }
@@ -485,49 +637,43 @@ fun MapScreen(store: GarpStore) {
         }
 
         if (active.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
-                ShadowBox(
-                    modifier = Modifier.widthIn(max = 330.dp).graphicsLayer { rotationZ = -0.7f },
-                    bg = c.card,
-                    border = c.ink,
-                    shadow = c.ink,
-                    offset = 5.dp,
-                    radius = 8.dp,
-                    contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 20.dp),
-                    contentAlignment = Alignment.TopStart,
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                SurfaceCard(
+                    modifier = Modifier.widthIn(max = 340.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    padding = PaddingValues(26.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Column(Modifier.fillMaxWidth()) {
-                        Box(
-                            Modifier
-                                .offset(x = (-4).dp, y = (-10).dp)
-                                .width(52.dp)
-                                .height(18.dp)
-                                .rotate(-3f)
-                                .background(c.amberSoft, RoundedCornerShape(1.dp))
-                                .border(1.5.dp, c.ink, RoundedCornerShape(1.dp)),
-                        )
-                        Kicker("KOSONG")
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "Belum ada tiket\ndi papan.",
-                            color = c.ink,
-                            fontFamily = GarpDisplay,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 27.sp,
-                            lineHeight = 27.sp,
-                            letterSpacing = (-0.6).sp,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "Tempel share link dari GrabFood, nanti posisi driver-nya nongol di peta ini — live tiap beberapa detik.",
-                            color = c.ink2,
-                            fontFamily = GarpDisplay,
-                            fontSize = 12.5.sp,
-                            lineHeight = 19.sp,
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        GarpButton("Tempel link Grab", { store.page = GarpPage.ADD }, trailing = "→")
+                    Box(
+                        modifier = Modifier.size(56.dp).background(c.greenTint, RoundedCornerShape(18.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ScooterGlyph(color = c.greenDark, modifier = Modifier.size(28.dp))
                     }
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = "Belum ada order aktif",
+                        color = c.ink,
+                        fontFamily = GarpDisplay,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 18.sp,
+                        letterSpacing = (-0.3).sp,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Tempel share link GrabFood, nanti posisi driver-nya muncul di peta ini.",
+                        color = c.muted,
+                        fontFamily = GarpDisplay,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    GarpButton(
+                        text = "Tempel link Grab",
+                        onClick = { store.page = GarpPage.ADD },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
@@ -535,125 +681,56 @@ fun MapScreen(store: GarpStore) {
 }
 
 @Composable
-private fun InfoCell(label: String, value: String, modifier: Modifier = Modifier, mono: Boolean = false) {
+private fun PagerArrow(left: Boolean, onClick: () -> Unit) {
     val c = LocalGarpColors.current
-    Column(modifier) {
-        Text(
-            text = label.uppercase(),
-            color = c.ink3,
-            fontFamily = GarpMono,
-            fontSize = 8.sp,
-            letterSpacing = 0.9.sp,
-        )
-        Spacer(Modifier.height(3.dp))
-        Text(
-            text = value,
-            color = c.ink,
-            fontFamily = if (mono) GarpMono else GarpDisplay,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun CollapseChevron(expanded: Boolean, color: Color) {
-    Canvas(Modifier.size(14.dp).rotate(if (expanded) 180f else 0f)) {
-        val stroke = 2.dp.toPx()
-        val w = size.width
-        val h = size.height
-        drawLine(color, Offset(w * 0.2f, h * 0.62f), Offset(w * 0.5f, h * 0.32f), strokeWidth = stroke, cap = StrokeCap.Round)
-        drawLine(color, Offset(w * 0.5f, h * 0.32f), Offset(w * 0.8f, h * 0.62f), strokeWidth = stroke, cap = StrokeCap.Round)
-    }
-}
-
-@Composable
-private fun ExpandGlyph(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val stroke = 2.dp.toPx()
-        drawLine(color, Offset(w * 0.86f, h * 0.14f), Offset(w * 0.5f, h * 0.5f), strokeWidth = stroke, cap = StrokeCap.Round)
-        drawLine(color, Offset(w * 0.14f, h * 0.86f), Offset(w * 0.5f, h * 0.5f), strokeWidth = stroke, cap = StrokeCap.Round)
-        drawLine(color, Offset(w * 0.62f, h * 0.14f), Offset(w * 0.86f, h * 0.14f), strokeWidth = stroke, cap = StrokeCap.Round)
-        drawLine(color, Offset(w * 0.86f, h * 0.14f), Offset(w * 0.86f, h * 0.38f), strokeWidth = stroke, cap = StrokeCap.Round)
-        drawLine(color, Offset(w * 0.38f, h * 0.86f), Offset(w * 0.14f, h * 0.86f), strokeWidth = stroke, cap = StrokeCap.Round)
-        drawLine(color, Offset(w * 0.14f, h * 0.86f), Offset(w * 0.14f, h * 0.62f), strokeWidth = stroke, cap = StrokeCap.Round)
-    }
-}
-
-@Composable
-private fun ScooterGlyph(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val sw = (w * 0.09f).coerceAtLeast(1.5.dp.toPx())
-        val wheelR = w * 0.13f
-        drawCircle(color = color, radius = wheelR, center = Offset(w * 0.22f, h * 0.76f), style = Stroke(width = sw))
-        drawCircle(color = color, radius = wheelR, center = Offset(w * 0.78f, h * 0.76f), style = Stroke(width = sw))
-        drawLine(color, Offset(w * 0.34f, h * 0.76f), Offset(w * 0.56f, h * 0.76f), strokeWidth = sw, cap = StrokeCap.Round)
-        drawLine(color, Offset(w * 0.56f, h * 0.76f), Offset(w * 0.68f, h * 0.36f), strokeWidth = sw, cap = StrokeCap.Round)
-        drawLine(color, Offset(w * 0.68f, h * 0.36f), Offset(w * 0.5f, h * 0.36f), strokeWidth = sw, cap = StrokeCap.Round)
-        drawLine(color, Offset(w * 0.5f, h * 0.36f), Offset(w * 0.42f, h * 0.56f), strokeWidth = sw, cap = StrokeCap.Round)
-        drawLine(color, Offset(w * 0.42f, h * 0.56f), Offset(w * 0.3f, h * 0.56f), strokeWidth = sw, cap = StrokeCap.Round)
-        drawLine(color, Offset(w * 0.62f, h * 0.25f), Offset(w * 0.76f, h * 0.25f), strokeWidth = sw, cap = StrokeCap.Round)
-        drawLine(color, Offset(w * 0.76f, h * 0.25f), Offset(w * 0.83f, h * 0.52f), strokeWidth = sw, cap = StrokeCap.Round)
-    }
-}
-
-@Composable
-private fun OrderChip(order: GarpOrder, selected: Boolean, color: Color, tick: Int, onClick: () -> Unit) {
-    val c = LocalGarpColors.current
-    val bg = if (selected) c.ink else c.card
-    val fg = if (selected) c.paper else c.ink
-    val shadow = if (selected) color else c.ink
-    ShadowBox(
-        bg = bg,
-        border = c.ink,
-        shadow = shadow,
-        offset = 2.dp,
-        radius = 5.dp,
-        contentPadding = PaddingValues(start = 9.dp, end = 9.dp, top = 7.dp, bottom = 7.dp),
-        onClick = onClick,
+    Box(
+        modifier = Modifier
+            .size(26.dp)
+            .background(c.surface, CircleShape)
+            .border(1.dp, c.border, CircleShape)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(4.dp).height(14.dp).background(color, RoundedCornerShape(1.dp)))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = order.merchant ?: "Pesanan Grab",
-                color = fg,
-                fontFamily = GarpDisplay,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 118.dp),
-            )
-            if (order.multiStop) {
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    text = "2×",
-                    color = fg.copy(alpha = 0.8f),
-                    fontFamily = GarpMono,
-                    fontSize = 8.5.sp,
-                    modifier = Modifier
-                        .border(1.5.dp, fg.copy(alpha = 0.8f), RoundedCornerShape(3.dp))
-                        .padding(horizontal = 3.dp, vertical = 1.dp),
-                )
+        Canvas(Modifier.size(12.dp)) {
+            val w = size.width
+            val h = size.height
+            val stroke = 1.8.dp.toPx()
+            if (left) {
+                drawLine(c.ink, Offset(w * 0.62f, h * 0.2f), Offset(w * 0.3f, h * 0.5f), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(c.ink, Offset(w * 0.3f, h * 0.5f), Offset(w * 0.62f, h * 0.8f), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            } else {
+                drawLine(c.ink, Offset(w * 0.38f, h * 0.2f), Offset(w * 0.7f, h * 0.5f), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(c.ink, Offset(w * 0.7f, h * 0.5f), Offset(w * 0.38f, h * 0.8f), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
             }
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = GarpFormat.fmtEtaShortFor(order),
-                color = if (selected) c.paper else c.ink2,
-                fontFamily = GarpMono,
-                fontWeight = FontWeight.Medium,
-                fontSize = 10.sp,
-                maxLines = 1,
-            )
         }
+    }
+}
+
+@Composable
+private fun FitAllPill(onClick: () -> Unit) {
+    val c = LocalGarpColors.current
+    Row(
+        modifier = Modifier
+            .height(40.dp)
+            .shadow(6.dp, RoundedCornerShape(999.dp), clip = false)
+            .background(c.surface, RoundedCornerShape(999.dp))
+            .border(1.dp, c.border, RoundedCornerShape(999.dp))
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ExpandGlyph(color = c.greenDark, modifier = Modifier.size(15.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = "Lihat semua",
+            color = c.ink,
+            fontFamily = GarpDisplay,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            maxLines = 1,
+        )
     }
 }
 
@@ -668,31 +745,45 @@ private fun MapMarkersOverlay(map: MapLibreMap, cameraTick: Int, store: GarpStor
     Box(Modifier.fillMaxSize().clipToBounds()) {
         val tick = cameraTick
         if (tick >= 0 && selected != null) {
-            val selColor = parseHexColor(store.colorFor(selected.id))
             selected.pickupLat?.let { lat ->
-                selected.pickupLng?.let { lng -> PoiMarker(projection, LatLng(lat, lng), selColor, true, density) }
+                selected.pickupLng?.let { lng -> PoiMarker(projection, LatLng(lat, lng), true, density) }
             }
             selected.destLat?.let { lat ->
-                selected.destLng?.let { lng -> PoiMarker(projection, LatLng(lat, lng), selColor, false, density) }
+                selected.destLng?.let { lng -> PoiMarker(projection, LatLng(lat, lng), false, density) }
             }
         }
+        val groups = LinkedHashMap<String, MutableList<GarpOrder>>()
         for (o in active) {
-            val lat = o.driverLat ?: continue
-            val lng = o.driverLng ?: continue
+            if (o.driverLat == null || o.driverLng == null) continue
+            val key = (o.driverPlate ?: o.driverName ?: "").trim().lowercase().ifEmpty { "order-${o.id}" }
+            groups.getOrPut(key) { mutableListOf() }.add(o)
+        }
+        for ((driverKey, list) in groups) {
+            val selInGroup = list.firstOrNull { it.id == store.selectedId }
+            val anchor = selInGroup ?: list.first()
             val pos: PointF = try {
-                projection.toScreenLocation(LatLng(lat, lng))
+                projection.toScreenLocation(LatLng(anchor.driverLat!!, anchor.driverLng!!))
             } catch (_: Exception) {
                 continue
             }
-            key(o.id) {
+            key(driverKey) {
                 DriverMarker(
-                    order = o,
-                    color = parseHexColor(store.colorFor(o.id)),
-                    selected = o.id == store.selectedId,
+                    orders = list,
+                    anchor = anchor,
+                    selected = selInGroup != null,
+                    color = if (selInGroup != null) parseHexColor(SELECTED_COLOR) else parseHexColor(store.colorFor(anchor.id)),
                     pos = pos,
                     halfW = halfW,
                     density = density,
-                    onClick = { store.selectedId = o.id },
+                    onClick = {
+                        val sel = list.firstOrNull { it.id == store.selectedId }
+                        val target = if (sel != null && list.size > 1) {
+                            list[(list.indexOf(sel) + 1) % list.size]
+                        } else {
+                            sel ?: list.first()
+                        }
+                        store.selectedId = target.id
+                    },
                 )
             }
         }
@@ -701,17 +792,18 @@ private fun MapMarkersOverlay(map: MapLibreMap, cameraTick: Int, store: GarpStor
 
 @Composable
 private fun DriverMarker(
-    order: GarpOrder,
-    color: Color,
+    orders: List<GarpOrder>,
+    anchor: GarpOrder,
     selected: Boolean,
+    color: Color,
     pos: PointF,
     halfW: Float,
     density: Density,
     onClick: () -> Unit,
 ) {
     val c = LocalGarpColors.current
-    val pinSize = if (selected) 42.dp else 36.dp
-    val halfPin = with(density) { (if (selected) 21.dp else 18.dp).toPx() }
+    val pinSize = if (selected) 46.dp else 36.dp
+    val halfPin = with(density) { (pinSize / 2).toPx() }
     val x = (pos.x - halfW).roundToInt()
     val y = (pos.y - halfPin).roundToInt()
     Box(
@@ -721,58 +813,58 @@ private fun DriverMarker(
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { onClick() }) {
             Box(contentAlignment = Alignment.Center) {
                 if (selected) {
-                    val transition = rememberInfiniteTransition(label = "pin-pulse")
-                    val scale by transition.animateFloat(
-                        initialValue = 0.85f,
-                        targetValue = 1.28f,
-                        animationSpec = infiniteRepeatable(animation = tween(durationMillis = 1800, easing = LinearEasing), repeatMode = RepeatMode.Restart),
-                        label = "pin-scale",
-                    )
-                    val pulseAlpha by transition.animateFloat(
-                        initialValue = 0.85f,
-                        targetValue = 0f,
-                        animationSpec = infiniteRepeatable(animation = tween(durationMillis = 1800, easing = LinearEasing), repeatMode = RepeatMode.Restart),
-                        label = "pin-alpha",
-                    )
                     Box(
-                        modifier = Modifier
+                        Modifier
                             .size(pinSize + 14.dp)
-                            .graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                                alpha = pulseAlpha
-                            }
-                            .border(2.dp, color, RoundedCornerShape(11.dp)),
+                            .background(Color(0x2900B14F), CircleShape),
                     )
                 }
-                ShadowBox(
-                    modifier = Modifier.size(pinSize),
-                    bg = color,
-                    border = c.ink,
-                    shadow = c.ink,
-                    offset = 2.dp,
-                    radius = if (selected) 8.dp else 7.dp,
-                    borderWidth = 2.dp,
-                    contentPadding = PaddingValues(0.dp),
+                Box(
+                    modifier = Modifier
+                        .size(pinSize)
+                        .shadow(8.dp, CircleShape, clip = false)
+                        .background(color, CircleShape)
+                        .border(3.dp, Color.White, CircleShape),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    ScooterGlyph(color = Color(0xFFFFF8EC), modifier = Modifier.size(if (selected) 22.dp else 19.dp))
+                    ScooterGlyph(color = Color.White, modifier = Modifier.size(if (selected) 23.dp else 18.dp))
+                    if (orders.size > 1) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = 5.dp, y = (-5).dp)
+                                .size(19.dp)
+                                .background(Color.White, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = orders.size.toString(),
+                                color = Color(0xFF161A1D),
+                                fontFamily = GarpDisplay,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp,
+                            )
+                        }
+                    }
                 }
             }
-            Spacer(Modifier.height(4.dp))
-            Box(
-                modifier = Modifier
-                    .widthIn(max = 150.dp)
-                    .background(c.ink, RoundedCornerShape(3.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    text = order.merchant ?: "Driver",
-                    color = c.paper,
-                    fontFamily = GarpMono,
-                    fontSize = 8.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            if (selected) {
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .shadow(4.dp, RoundedCornerShape(999.dp), clip = false)
+                        .background(c.surface, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = "${shortDriverName(anchor)} · ${GarpFormat.fmtEtaShortFor(anchor)}",
+                        color = c.ink,
+                        fontFamily = GarpDisplay,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
@@ -782,35 +874,32 @@ private fun DriverMarker(
 private fun PoiMarker(
     projection: Projection,
     latLng: LatLng,
-    color: Color,
     isPickup: Boolean,
     density: Density,
 ) {
-    val c = LocalGarpColors.current
     val pos = try {
         projection.toScreenLocation(latLng)
     } catch (_: Exception) {
         return
     }
-    val halfPin = with(density) { 14.dp.toPx() }
+    val halfPin = with(density) { 15.dp.toPx() }
     Box(
         modifier = Modifier.offset { IntOffset((pos.x - halfPin).roundToInt(), (pos.y - halfPin).roundToInt()) },
     ) {
-        ShadowBox(
-            modifier = Modifier.size(28.dp),
-            bg = c.card,
-            border = c.ink,
-            shadow = c.ink,
-            offset = 2.dp,
-            radius = 6.dp,
-            borderWidth = 2.dp,
-            contentPadding = PaddingValues(0.dp),
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .shadow(6.dp, CircleShape, clip = false)
+                .background(if (isPickup) Color(0xFF00804A) else Color(0xFF161A1D), CircleShape)
+                .border(3.dp, Color.White, CircleShape),
+            contentAlignment = Alignment.Center,
         ) {
-            if (isPickup) {
-                Icon(Icons.Filled.ShoppingCart, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
-            } else {
-                Icon(Icons.Filled.Home, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
-            }
+            Icon(
+                imageVector = if (isPickup) Icons.Filled.ShoppingCart else Icons.Filled.Home,
+                contentDescription = if (isPickup) "Resto" else "Tujuan",
+                tint = Color.White,
+                modifier = Modifier.size(15.dp),
+            )
         }
     }
 }
@@ -834,10 +923,12 @@ private fun fitPoints(map: MapLibreMap, context: Context, points: List<LatLng>, 
     } catch (_: Exception) {
         return
     }
-    val left = dpToPx(context, 80)
-    val right = dpToPx(context, 80)
-    val top = dpToPx(context, 92)
-    val bottom = dpToPx(context, bottomDp)
+    val dm = context.resources.displayMetrics
+    val screenH = (dm.heightPixels / dm.density).toInt()
+    val left = dpToPx(context, 44)
+    val right = dpToPx(context, 44)
+    val top = dpToPx(context, 96)
+    val bottom = dpToPx(context, bottomDp.coerceAtMost((screenH * 0.58f).toInt()))
     val update = if (bounds.latitudeSpan < 0.0004 && bounds.longitudeSpan < 0.0004) {
         CameraUpdateFactory.newLatLngZoom(points.first(), 16.0)
     } else {
@@ -860,31 +951,32 @@ private fun fitAllActive(map: MapLibreMap, context: Context, orders: List<GarpOr
     for (o in orders) {
         if (o.driverLat != null && o.driverLng != null) pts.add(LatLng(o.driverLat, o.driverLng))
         if (o.destLat != null && o.destLng != null) pts.add(LatLng(o.destLat, o.destLng))
+        if (o.pickupLat != null && o.pickupLng != null) pts.add(LatLng(o.pickupLat, o.pickupLng))
         for ((lat, lng) in o.route) pts.add(LatLng(lat, lng))
     }
     fitPoints(map, context, pts, bottomDp)
 }
 
 private fun applyMapPalette(style: Style, dark: Boolean) {
-    val bg = if (dark) "#12100C" else "#EFE8D8"
-    val water = if (dark) "#162628" else "#C9D8D3"
-    val waterway = if (dark) "#1B2F31" else "#B7CAC5"
-    val park = if (dark) "#1A2118" else "#DFE4CF"
-    val wood = if (dark) "#1C231A" else "#D8DFC8"
-    val residential = if (dark) "#17140F" else "#EAE2D0"
-    val building = if (dark) "#1E1A13" else "#E3D9C4"
-    val buildingOutline = if (dark) "#2A241B" else "#D5C9B0"
-    val roadMinor = if (dark) "#262119" else "#E8DFCC"
-    val roadPath = if (dark) "#221E17" else "#E3D8C2"
-    val roadCasing = if (dark) "#2F2920" else "#CFC3AB"
-    val roadInner = if (dark) "#3A3328" else "#FCF8EE"
-    val motorwayCasing = if (dark) "#3B3429" else "#C9BCA2"
-    val motorwayInner = if (dark) "#463D2F" else "#FCF8EE"
-    val label = if (dark) "#D8CEBB" else "#2B251C"
-    val labelHalo = if (dark) "#12100C" else "#F4EEE1"
-    val roadLabel = if (dark) "#9A8D78" else "#6E6250"
-    val waterLabel = if (dark) "#7FA6A0" else "#4E6A66"
-    val boundary = if (dark) "#3A342A" else "#B9AC94"
+    val bg = if (dark) "#14181D" else "#F0F1F3"
+    val water = if (dark) "#152C40" else "#C5DCF0"
+    val waterway = if (dark) "#1B3850" else "#B3CFE8"
+    val park = if (dark) "#17261C" else "#DCEBD3"
+    val wood = if (dark) "#1A2B20" else "#D3E5C8"
+    val residential = if (dark) "#171B21" else "#F1F2F4"
+    val building = if (dark) "#20262E" else "#E4E6EA"
+    val buildingOutline = if (dark) "#2A323C" else "#DADDE2"
+    val roadMinor = if (dark) "#242A33" else "#FFFFFF"
+    val roadPath = if (dark) "#222831" else "#FFFFFF"
+    val roadCasing = if (dark) "#2E3641" else "#DCE0E6"
+    val roadInner = if (dark) "#3A4350" else "#FFFFFF"
+    val motorwayCasing = if (dark) "#3B4553" else "#D9DEE5"
+    val motorwayInner = if (dark) "#4A5565" else "#FFFFFF"
+    val label = if (dark) "#D7DEE7" else "#2A2F35"
+    val labelHalo = if (dark) "#14181D" else "#FFFFFF"
+    val roadLabel = if (dark) "#8C97A3" else "#6B737C"
+    val waterLabel = if (dark) "#7FA8C9" else "#4F7BA6"
+    val boundary = if (dark) "#333C47" else "#C6CCD4"
 
     (style.getLayer("background") as? BackgroundLayer)?.setProperties(backgroundColor(bg))
     (style.getLayer("water") as? FillLayer)?.setProperties(fillColor(water))
@@ -932,13 +1024,16 @@ private fun applyMapPalette(style: Style, dark: Boolean) {
 
 private fun setupRouteLayers(style: Style, dark: Boolean) {
     val empty = FeatureCollection.fromFeatures(emptyList<Feature>())
+    val casing = if (dark) "#0E1216" else "#FFFFFF"
+    val dash = if (dark) "#E6FFF0" else "#FFFFFF"
     if (style.getSource("routes-bg") == null) {
         style.addSource(GeoJsonSource("routes-bg", empty))
         style.addLayer(
             LineLayer("routes-bg-line", "routes-bg").withProperties(
                 lineColor(Expression.get("color")),
                 lineWidth(3.5f),
-                lineOpacity(0.4f),
+                lineOpacity(0.55f),
+                lineDasharray(arrayOf(1.5f, 2.2f)),
                 lineCap(Property.LINE_CAP_ROUND),
                 lineJoin(Property.LINE_JOIN_ROUND),
             ),
@@ -950,9 +1045,9 @@ private fun setupRouteLayers(style: Style, dark: Boolean) {
     if (style.getLayer("routes-sel-casing") == null) {
         style.addLayer(
             LineLayer("routes-sel-casing", "routes-selected").withProperties(
-                lineColor(if (dark) "#15120E" else "#FBF7EC"),
-                lineWidth(8.5f),
-                lineOpacity(0.85f),
+                lineColor(casing),
+                lineWidth(9.5f),
+                lineOpacity(0.95f),
                 lineCap(Property.LINE_CAP_ROUND),
                 lineJoin(Property.LINE_JOIN_ROUND),
             ),
@@ -962,8 +1057,8 @@ private fun setupRouteLayers(style: Style, dark: Boolean) {
         style.addLayer(
             LineLayer("routes-sel-line", "routes-selected").withProperties(
                 lineColor(Expression.get("color")),
-                lineWidth(5f),
-                lineOpacity(0.96f),
+                lineWidth(6f),
+                lineOpacity(1f),
                 lineCap(Property.LINE_CAP_ROUND),
                 lineJoin(Property.LINE_JOIN_ROUND),
             ),
@@ -972,7 +1067,7 @@ private fun setupRouteLayers(style: Style, dark: Boolean) {
     if (style.getLayer("routes-sel-dash") == null) {
         style.addLayer(
             LineLayer("routes-sel-dash", "routes-selected").withProperties(
-                lineColor(if (dark) "#F3EAD8" else "#FBF7EC"),
+                lineColor(dash),
                 lineWidth(2.2f),
                 lineOpacity(0.9f),
                 lineDasharray(arrayOf(0f, 4f, 3f)),
@@ -981,8 +1076,8 @@ private fun setupRouteLayers(style: Style, dark: Boolean) {
             ),
         )
     }
-    (style.getLayer("routes-sel-casing") as? LineLayer)?.setProperties(lineColor(if (dark) "#15120E" else "#FBF7EC"))
-    (style.getLayer("routes-sel-dash") as? LineLayer)?.setProperties(lineColor(if (dark) "#F3EAD8" else "#FBF7EC"))
+    (style.getLayer("routes-sel-casing") as? LineLayer)?.setProperties(lineColor(casing))
+    (style.getLayer("routes-sel-dash") as? LineLayer)?.setProperties(lineColor(dash))
 }
 
 private fun routePoints(order: GarpOrder): List<Point> {
@@ -1005,7 +1100,7 @@ private fun buildRouteFeatures(order: GarpOrder, baseColor: String): List<Featur
         var cur = order.traffic[0]
         for (i in 1..order.traffic.size) {
             if (i == order.traffic.size || order.traffic[i] != cur) {
-                val color = if (cur == 1) "#C9860A" else baseColor
+                val color = if (cur == 1) "#F38522" else baseColor
                 val end = minOf(i + 1, pts.size)
                 if (end - segStart >= 2) {
                     val f = Feature.fromGeometry(LineString.fromLngLats(pts.subList(segStart, end)))

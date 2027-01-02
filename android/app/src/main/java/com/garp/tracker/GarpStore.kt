@@ -83,11 +83,20 @@ class GarpStore(context: Context) {
         get() = sortedOrders.filter { it.isActive }
 
     fun colorFor(id: String): String {
-        val idx = activeOrders.indexOfFirst { it.id == id }
+        if (id == selectedId) return SELECTED_COLOR
+        val idx = activeOrders.filter { it.id != selectedId }.indexOfFirst { it.id == id }
         if (idx >= 0) return ORDER_COLORS[idx % ORDER_COLORS.size]
         var hash = 0
         for (ch in id) hash = (hash * 31 + ch.code) and 0x7fffffff
         return ORDER_COLORS[hash % ORDER_COLORS.size]
+    }
+
+    fun cycleSelection(step: Int) {
+        val actives = activeOrders
+        if (actives.size < 2) return
+        val idx = actives.indexOfFirst { it.id == selectedId }
+        val next = ((idx + step) % actives.size + actives.size) % actives.size
+        selectedId = actives[next].id
     }
 
     fun start() {
